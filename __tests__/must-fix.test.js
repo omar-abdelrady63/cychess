@@ -1836,4 +1836,66 @@ describe('CyChess Must-Fix Server Verification', () => {
         expect(delRes.status).toBe(200);
         expect(notifDoc.deleteOne).toHaveBeenCalledTimes(1);
     });
+
+    test('emailService sends verification emails via Brevo or Resend HTTPS APIs when configured', async () => {
+        const emailService = require('../utils/emailService');
+        const origFetch = global.fetch;
+        const origEnv = {
+            BREVO_API_KEY: process.env.BREVO_API_KEY,
+            RESEND_API_KEY: process.env.RESEND_API_KEY,
+            MAIL_USERNAME: process.env.MAIL_USERNAME,
+            MAIL_FROM: process.env.MAIL_FROM
+        };
+
+        try {
+            delete process.env.MAIL_FROM;
+            delete process.env.RESEND_API_KEY;
+            process.env.BREVO_API_KEY = 'brevo-test-key';
+            process.env.MAIL_USERNAME = 'sender@example.com';
+
+            const fetchMock = jest.fn()
+                .mockResolvedValueOnce({ ok: true, status: 201, text: async () => '{"messageId":"1"}' })
+                .mockResolvedValueOnce({ ok: false, status: 401, text: async () => '{"message":"unauthorized"}' })
+                .mockResolvedValueOnce({ ok: true, status: 200, text: async () => '{"id":"re_1"}' });
+            global.fetch = fetchMock;
+
+            const brevoOk = await emailService.sendVerificationEmail('u@example.com', '<Bob>', '123456');
+            expect(brevoOk).toBe(true);
+            expect(fetchMock).toHaveBeenNthCalledWith(
+                1,
+                'https://api.brevo.com/v3/smtp/email',
+                expect.objectContaining({
+                    method: 'POST',
+                    headers: expect.objectContaining({ 'api-key': 'brevo-test-key' })
+                })
+            );
+            const brevoBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+            expect(brevoBody.sender).toEqual({ name: 'CyChess', email: 'sender@example.com' });
+            expect(brevoBody.to).toEqual([{ email: 'u@example.com' }]);
+            expect(brevoBody.htmlContent).toContain('&lt;Bob&gt;');
+            expect(brevoBody.htmlContent).toContain('123456');
+
+            const brevoFail = await emailService.sendVerificationEmail('u@example.com', 'Bob', '123456');
+            expect(brevoFail).toBe(false);
+
+            delete process.env.BREVO_API_KEY;
+            process.env.RESEND_API_KEY = 're_test_key';
+            const resendOk = await emailService.sendVerificationEmail('u@example.com', 'Alice', '654321');
+            expect(resendOk).toBe(true);
+            expect(fetchMock).toHaveBeenNthCalledWith(
+                3,
+                'https://api.resend.com/emails',
+                expect.objectContaining({
+                    method: 'POST',
+                    headers: expect.objectContaining({ Authorization: 'Bearer re_test_key' })
+                })
+            );
+        } finally {
+            global.fetch = origFetch;
+            for (const [k, v] of Object.entries(origEnv)) {
+                if (v === undefined) delete process.env[k];
+                else process.env[k] = v;
+            }
+        }
+    });
 });
