@@ -17,11 +17,26 @@ const tournamentSchema = new mongoose.Schema({
         ref: 'User',
         required: true
     },
+    format: {
+        type: String,
+        enum: ['swiss', 'arena'],
+        default: 'swiss'
+    },
     rounds_count: {
         type: Number,
-        required: true,
+        default: 1,
         min: 1,
         max: 20
+    },
+    duration_minutes: {
+        type: Number,
+        min: 5,
+        max: 240,
+        default: null
+    },
+    ends_at: {
+        type: Date,
+        default: null
     },
     current_round: {
         type: Number,

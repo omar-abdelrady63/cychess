@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import LoginRequiredModal from './LoginRequiredModal';
+import { MessageSquare, Send, Info } from 'lucide-react';
 import '../styles/ChatBox.css';
 
 const ChatBox = ({ messages, onSendMessage, isSpectator, currentUser }) => {
@@ -34,29 +35,32 @@ const ChatBox = ({ messages, onSendMessage, isSpectator, currentUser }) => {
     return (
         <div className="chat-box">
             <div className="chat-header">
-                <i className="fa-solid fa-comments"></i>
-                <h3>Chat</h3>
+                <MessageSquare size={16} aria-hidden="true" />
+                <h3>Match Chat</h3>
             </div>
 
             <div className="chat-messages">
                 {messages.length === 0 ? (
                     <div className="chat-empty">
-                        <i className="fa-solid fa-message"></i>
+                        <MessageSquare size={22} aria-hidden="true" className="opacity-50" />
                         <p>No messages yet</p>
                     </div>
                 ) : (
-                    messages.map((msg, index) => (
+                    messages.map((msg, index) =>
                         msg.type === 'system' ? (
                             <div key={index} className="chat-message system">
                                 <span className="system-text">
-                                    <i className="fa-solid fa-circle-info"></i> {msg.text}
+                                    <Info size={13} aria-hidden="true" />
+                                    {msg.text}
                                 </span>
                                 <span className="message-time">{formatTime(msg.timestamp)}</span>
                             </div>
                         ) : (
                             <div
                                 key={index}
-                                className={`chat-message ${msg.senderId === currentUser?.id || msg.senderId === currentUser?._id ? 'own' : 'other'}`}
+                                className={`chat-message ${
+                                    msg.senderId === currentUser?.id || msg.senderId === currentUser?._id ? 'own' : 'other'
+                                }`}
                             >
                                 <div className="message-content">
                                     <span className="message-sender">{msg.senderName}</span>
@@ -65,16 +69,18 @@ const ChatBox = ({ messages, onSendMessage, isSpectator, currentUser }) => {
                                 <span className="message-time">{formatTime(msg.timestamp)}</span>
                             </div>
                         )
-                    ))
+                    )
                 )}
                 <div ref={messagesEndRef} />
             </div>
 
             <form onSubmit={handleSubmit} className="chat-input-form">
+                <label htmlFor="match-chat-input" className="sr-only">Chat message</label>
                 <input
+                    id="match-chat-input"
                     ref={inputRef}
                     type="text"
-                    placeholder={isSpectator ? "Spectators cannot send messages" : "Type a message..."}
+                    placeholder={isSpectator ? 'Spectators cannot send messages' : 'Send a message…'}
                     disabled={isSpectator}
                     className="chat-input"
                     maxLength={200}
@@ -83,20 +89,20 @@ const ChatBox = ({ messages, onSendMessage, isSpectator, currentUser }) => {
                     type="submit"
                     disabled={isSpectator}
                     className="chat-send-btn"
-                    title={isSpectator ? "Spectators cannot send messages" : "Send message"}
+                    aria-label="Send message"
+                    title={isSpectator ? 'Spectators cannot send messages' : 'Send message'}
                 >
-                    <i className="fa-solid fa-paper-plane"></i>
+                    <Send size={15} aria-hidden="true" />
                 </button>
             </form>
-
 
             <LoginRequiredModal
                 isOpen={showLoginModal}
                 onClose={() => setShowLoginModal(false)}
                 message="Sign in to chat with other players."
-                actionLabel="Sign In to Chat"
+                actionLabel="Sign in to chat"
             />
-        </div >
+        </div>
     );
 };
 

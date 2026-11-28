@@ -4,11 +4,8 @@ yarn.lock
 pnpm-lock.yaml
 
 .env
-.env.local
-.env.development
-.env.test
-.env.production
-.env.*.local
+.env.*
+!.env.example
 
 dist/
 build/
@@ -24,18 +21,29 @@ pnpm-debug.log*
 lerna-debug.log*
 
 coverage/
-.nyc_output/
+.nyc_output
 *.lcov
 .coverage
 htmlcov/
 .pytest_cache/
+playwright-report/
+test-results/
+
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+ENV/
+*.pt
+*.pth
+*.onnx
+*.ckpt
 
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
-.DS_Store
 *.sublime-project
 *.sublime-workspace
 .project
@@ -66,6 +74,7 @@ Desktop.ini
 .vercel
 .turbo
 *.pem
+docker-compose.override.yml
 
 .gemini/
 
@@ -73,3 +82,5 @@ CYCHESS_DETAILED_DOCUMENTATION.md
 remove-comments.js
 linkedin_post.txt
 STUDY_FLOW.md
+ai-service/bin/
+ai-service/data/

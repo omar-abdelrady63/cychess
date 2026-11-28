@@ -1,88 +1,77 @@
 .notification-popup-container {
-    position: fixed !important;
-    bottom: 160px !important;
-    right: 20px !important;
-    top: auto !important;
+    position: fixed;
+    bottom: 5.5rem;
+    right: 1rem;
     z-index: 1000;
     display: flex;
     flex-direction: column;
-    gap: var(--spacing-md);
-    max-width: 400px;
+    gap: 0.75rem;
+    max-width: 24rem;
+    width: calc(100% - 2rem);
+    pointer-events: none;
+}
+
+@media (min-width: 1024px) {
+    .notification-popup-container {
+        bottom: 1.5rem;
+        right: 1.5rem;
+    }
 }
 
 .notification-popup {
-    background-color: var(--bg-secondary);
-    border: 2px solid var(--accent);
-    border-radius: var(--radius-lg);
-    padding: var(--spacing-lg);
-    box-shadow: var(--shadow-xl);
-    cursor: pointer;
-    animation: slideIn 0.3s ease-out;
-    transition: transform var(--transition-fast);
-}
-
-.notification-popup:hover {
-    transform: translateX(-4px);
+    pointer-events: auto;
+    background-color: var(--card);
+    color: var(--card-foreground);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--primary);
+    border-radius: 0.75rem;
+    padding: 0.875rem 1rem;
+    box-shadow: var(--shadow-lg);
+    animation: notifSlideIn 0.2s ease-out;
 }
 
 .notification-popup-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: var(--spacing-sm);
-    color: var(--accent);
+    gap: 0.75rem;
+    margin-bottom: 0.25rem;
+    color: var(--foreground);
+    font-size: 0.875rem;
 }
 
 .notification-popup-message {
-    color: var(--text-primary);
-    font-size: 0.9rem;
-}
-
-.notification-popup-cta {
-    margin-top: 8px;
-    font-size: 0.8rem;
-    color: #4ade80;
-}
-
-.notification-popup-cta i {
-    margin-right: 4px;
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+    line-height: 1.4;
 }
 
 .notification-close {
-    background: none;
+    background: transparent;
     border: none;
-    color: var(--text-secondary);
-    font-size: 1.5rem;
+    color: var(--muted-foreground);
     cursor: pointer;
-    padding: 0;
-    width: 24px;
-    height: 24px;
-    display: flex;
+    width: 28px;
+    height: 28px;
+    border-radius: 0.375rem;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: color var(--transition-fast);
+    transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .notification-close:hover {
-    color: var(--accent);
+    background-color: var(--surface-elevated);
+    color: var(--foreground);
 }
 
-@keyframes slideIn {
+@keyframes notifSlideIn {
     from {
-        transform: translateX(100%);
+        transform: translateY(8px);
         opacity: 0;
     }
-
     to {
-        transform: translateX(0);
+        transform: translateY(0);
         opacity: 1;
-    }
-}
-
-@media (max-width: 768px) {
-    .notification-popup-container {
-        right: 10px;
-        left: 10px;
-        max-width: none;
     }
 }

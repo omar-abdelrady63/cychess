@@ -18,7 +18,12 @@ export default defineConfig({
     build: {
         rollupOptions: {
             output: {
-                assetFileNames: 'assets/[name]-[hash][extname]'
+                assetFileNames: 'assets/[name]-[hash][extname]',
+                manualChunks: {
+                    'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+                    'vendor-chess': ['chess.js', 'react-chessboard'],
+                    'vendor-socket': ['socket.io-client'],
+                }
             }
         }
     }

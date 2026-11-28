@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { UserPlus, UserCheck, MessageSquare, Clock, Trophy, Calendar } from 'lucide-react';
-import axios from 'axios';
+import { useNavigate } from 'react-router-dom';
+import { UserPlus, UserCheck, Clock, Calendar, Bot, Dna } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { userHandle } from '../../config/api';
 
-const ProfileHeader = ({ user, friendStatus, onFriendAction }) => {
+const ProfileHeader = ({ user, friendStatus, onFriendAction, playerBot = null }) => {
     const { user: currentUser } = useAuth();
+    const navigate = useNavigate();
     const [loading, setLoading] = useState(false);
 
     const handleFriendAction = async () => {
@@ -28,68 +30,47 @@ const ProfileHeader = ({ user, friendStatus, onFriendAction }) => {
     };
 
     const getFriendButton = () => {
-        if (!currentUser || currentUser._id === user.id) return null;
+        if (!currentUser || friendStatus === 'self' || String(currentUser.id || currentUser._id) === String(user.id)) {
+            return null;
+        }
 
         switch (friendStatus) {
             case 'friends':
                 return (
-                    <button
-                        className="flex items-center gap-2 px-4 py-2 bg-green-500/20 text-green-500 rounded-lg cursor-default"
-                        disabled
-                    >
-                        <UserCheck size={18} />
+                    <button type="button" className="btn-outline cursor-default opacity-80" disabled>
+                        <UserCheck size={17} className="text-[var(--success)]" aria-hidden="true" />
                         <span>Friends</span>
                     </button>
                 );
             case 'sent':
                 return (
-                    <button
-                        className="flex items-center gap-2 px-4 py-2 bg-gray-600 text-gray-300 rounded-lg cursor-default"
-                        disabled
-                    >
-                        <Clock size={18} />
-                        <span>Request Sent</span>
+                    <button type="button" className="btn-outline cursor-default opacity-80" disabled>
+                        <Clock size={17} aria-hidden="true" />
+                        <span>Request sent</span>
                     </button>
                 );
             case 'received':
                 return (
-                    <button
-                        onClick={handleFriendAction}
-                        disabled={loading}
-                        className="flex items-center gap-2 px-4 py-2 bg-accent text-white rounded-lg hover:bg-accent-hover transition-colors"
-                    >
-                        {loading ? '...' : (
-                            <>
-                                <UserPlus size={18} />
-                                <span>Accept Request</span>
-                            </>
-                        )}
+                    <button type="button" onClick={handleFriendAction} disabled={loading} className="btn-primary">
+                        <UserPlus size={17} aria-hidden="true" />
+                        <span>{loading ? 'Accepting…' : 'Accept request'}</span>
                     </button>
                 );
             default:
                 return (
-                    <button
-                        onClick={handleFriendAction}
-                        disabled={loading}
-                        className="flex items-center gap-2 px-4 py-2 bg-accent text-white rounded-lg hover:bg-accent-hover transition-colors"
-                    >
-                        {loading ? '...' : (
-                            <>
-                                <UserPlus size={18} />
-                                <span>Add Friend</span>
-                            </>
-                        )}
+                    <button type="button" onClick={handleFriendAction} disabled={loading} className="btn-primary">
+                        <UserPlus size={17} aria-hidden="true" />
+                        <span>{loading ? 'Sending…' : 'Add friend'}</span>
                     </button>
                 );
         }
     };
 
     return (
-        <div className="bg-secondary/30 rounded-xl p-6 border border-white/5 backdrop-blur-sm">
-            <div className="flex flex-col md:flex-row items-center gap-6">
-                {}
-                <div className="relative">
-                    <div className="w-24 h-24 md:w-32 md:h-32 rounded-full overflow-hidden border-4 border-secondary shadow-xl">
+        <section className="card p-6">
+            <div className="flex flex-col md:flex-row items-center md:items-start gap-6">
+                <div className="relative shrink-0">
+                    <div className="w-24 h-24 md:w-28 md:h-28 rounded-full overflow-hidden border-2 border-border bg-background">
                         <img
                             src={user.avatar || `https://ui-avatars.com/api/?name=${user.username}&background=random`}
                             alt={user.username}
@@ -97,57 +78,83 @@ const ProfileHeader = ({ user, friendStatus, onFriendAction }) => {
                         />
                     </div>
                     {user.is_online && (
-                        <div className="absolute bottom-2 right-2 w-4 h-4 md:w-5 md:h-5 bg-green-500 rounded-full border-2 border-secondary" title="Online" />
+                        <span
+                            className="absolute bottom-1.5 right-1.5 w-4 h-4 bg-[var(--success)] rounded-full border-2 border-card"
+                            title="Online"
+                        />
                     )}
                 </div>
 
-                {}
-                <div className="flex-1 text-center md:text-left">
-                    <div className="flex flex-col md:flex-row md:items-center gap-2 mb-2">
-                        <h1 className="text-2xl md:text-3xl font-bold text-white">
-                            {user.username}
-                            <span className="text-text-secondary text-lg md:text-xl font-normal ml-1">
-                                #{user.discriminator}
+                <div className="flex-1 text-center md:text-left space-y-5 min-w-0">
+                    <div className="space-y-2">
+                        <div className="flex flex-col md:flex-row md:items-center gap-2.5">
+                            <h1 className="text-2xl md:text-3xl font-bold text-foreground truncate">
+                                {user.username}
+                                <span className="text-muted-foreground text-lg font-mono font-normal ml-1">
+                                    #{user.discriminator}
+                                </span>
+                            </h1>
+                            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-mono font-semibold bg-[var(--accent-soft)] text-primary border border-[var(--accent-border)] mx-auto md:mx-0 w-fit tabular-nums">
+                                Elo {user.rating}
                             </span>
-                        </h1>
-                        <span className="bg-background/50 text-accent px-3 py-1 rounded-full text-sm font-medium border border-accent/20 mx-auto md:mx-0">
-                            {user.rating} Rating
-                        </span>
-                    </div>
-
-                    <div className="flex flex-wrap justify-center md:justify-start gap-4 text-text-secondary text-sm mb-6">
-                        <div className="flex items-center gap-1.5">
-                            <Calendar size={16} />
-                            <span>Joined {formatDate(user.created_at)}</span>
                         </div>
-                        <div className="flex items-center gap-1.5">
-                            <Clock size={16} />
-                            <span>Last seen {formatDate(user.last_seen)}</span>
+
+                        <div className="flex flex-wrap justify-center md:justify-start gap-4 text-muted-foreground text-xs sm:text-sm">
+                            <span className="inline-flex items-center gap-1.5">
+                                <Calendar size={15} aria-hidden="true" />
+                                Joined {formatDate(user.created_at)}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5">
+                                <Clock size={15} aria-hidden="true" />
+                                Last seen {formatDate(user.last_seen)}
+                            </span>
                         </div>
                     </div>
 
-                    {}
-                    <div className="grid grid-cols-3 gap-4 mb-6 max-w-md mx-auto md:mx-0">
-                        <div className="bg-black/20 p-3 rounded-lg text-center">
-                            <div className="text-green-400 font-bold text-xl">{user.stats.wins}</div>
-                            <div className="text-xs text-text-secondary uppercase tracking-wider">Wins</div>
+                    <div className="grid grid-cols-3 gap-3 max-w-md mx-auto md:mx-0">
+                        <div className="bg-background border border-border p-3 rounded-xl text-center">
+                            <div className="text-[var(--success)] font-bold font-mono tabular-nums text-xl">{user.stats.wins}</div>
+                            <div className="text-xs text-muted-foreground">Wins</div>
                         </div>
-                        <div className="bg-black/20 p-3 rounded-lg text-center">
-                            <div className="text-red-400 font-bold text-xl">{user.stats.losses}</div>
-                            <div className="text-xs text-text-secondary uppercase tracking-wider">Losses</div>
+                        <div className="bg-background border border-border p-3 rounded-xl text-center">
+                            <div className="text-[var(--destructive)] font-bold font-mono tabular-nums text-xl">{user.stats.losses}</div>
+                            <div className="text-xs text-muted-foreground">Losses</div>
                         </div>
-                        <div className="bg-black/20 p-3 rounded-lg text-center">
-                            <div className="text-gray-400 font-bold text-xl">{user.stats.draws}</div>
-                            <div className="text-xs text-text-secondary uppercase tracking-wider">Draws</div>
+                        <div className="bg-background border border-border p-3 rounded-xl text-center">
+                            <div className="text-muted-foreground font-bold font-mono tabular-nums text-xl">{user.stats.draws}</div>
+                            <div className="text-xs text-muted-foreground">Draws</div>
                         </div>
                     </div>
 
-                    <div className="flex justify-center md:justify-start gap-3">
+                    <div className="flex flex-wrap justify-center md:justify-start gap-3">
                         {getFriendButton()}
+                        {playerBot ? (
+                            <button
+                                type="button"
+                                onClick={() => navigate(`/play-ai?botId=${playerBot._id}`)}
+                                className="btn-secondary"
+                            >
+                                <Bot size={17} className="text-primary" aria-hidden="true" />
+                                <span>Challenge AI clone (~{playerBot.estimated_rating})</span>
+                            </button>
+                        ) : (
+                            currentUser &&
+                            !currentUser.isGuest &&
+                            currentUser.username?.toLowerCase() === user.username?.toLowerCase() && (
+                                <button
+                                    type="button"
+                                    onClick={() => navigate(`/play-ai?cloneUser=${encodeURIComponent(userHandle(user))}`)}
+                                    className="btn-outline"
+                                >
+                                    <Dna size={17} className="text-primary" aria-hidden="true" />
+                                    <span>Clone my playstyle</span>
+                                </button>
+                            )
+                        )}
                     </div>
                 </div>
             </div>
-        </div>
+        </section>
     );
 };
 

@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # Backend service
   server:
@@ -12,16 +10,21 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=5000
-      - MONGODB_URI=${MONGODB_URI}
-      - JWT_SECRET=${JWT_SECRET}
       - CLIENT_URL=http://localhost
+      - AI_SERVICE_URL=http://ai-service:8000
+      - AI_INTERNAL_TOKEN=${AI_INTERNAL_TOKEN:-}
+      - STOCKFISH_POOL_SIZE=${STOCKFISH_POOL_SIZE:-2}
     env_file:
-      - ./server/.env
+      - path: ./server/.env
+        required: false
+    depends_on:
+      ai-service:
+        condition: service_started
     restart: unless-stopped
     networks:
       - cychess-network
     healthcheck:
-      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:5000/api/health" ]
+      test: [ "CMD", "node", "-e", "fetch('http://localhost:'+(process.env.PORT||5000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" ]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -51,12 +54,45 @@ services:
     networks:
       - cychess-network
     healthcheck:
-      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/" ]
+      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1/" ]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 10s
 
+  # Player-Clone AI Microservice
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: cychess-ai
+    environment:
+      - AI_DATA_DIR=/app/data
+      - STOCKFISH_PATH=/usr/games/stockfish
+      - AI_INTERNAL_TOKEN=${AI_INTERNAL_TOKEN:-}
+    volumes:
+      - ai_data:/app/data
+    restart: unless-stopped
+    networks:
+      - cychess-network
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://127.0.0.1:8000/health" ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 150s
+    # Optional NVIDIA GPU support when running with nvidia-container-toolkit:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
 networks:
   cychess-network:
     driver: bridge
+
+volumes:
+  ai_data:

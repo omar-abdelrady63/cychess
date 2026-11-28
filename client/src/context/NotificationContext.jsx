@@ -1,8 +1,8 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSocket } from './SocketContext';
 import { useAuth } from './AuthContext';
-import axios from 'axios';
+import { api } from '../config/api';
 
 const NotificationContext = createContext();
 
@@ -14,8 +14,6 @@ export const useNotifications = () => {
     return ctx;
 };
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-
 export const NotificationProvider = ({ children }) => {
     const { user } = useAuth();
     const { socket } = useSocket();
@@ -23,25 +21,39 @@ export const NotificationProvider = ({ children }) => {
     const [notifications, setNotifications] = useState([]);
     const [unreadCount, setUnreadCount] = useState(0);
     const [popupQueue, setPopupQueue] = useState([]);
+    const shownSystemIdsRef = useRef(new Set());
 
     const fetchNotifications = useCallback(async () => {
-        if (!user) return;
+        if (!user || user.isGuest) return;
         try {
-            const { data } = await axios.get(`${API_URL}/api/notifications`, { withCredentials: true });
+            const { data } = await api.get('/api/notifications');
             const list = (data.notifications || []).map((n) => ({
                 ...n,
                 id: n.id || n._id?.toString?.() || n._id,
             }));
             setNotifications(list);
             setUnreadCount(data.unread_count ?? 0);
+
+            const unreadSystem = list.filter(
+                (n) => !n.is_read && n.type === 'system' && n.data?.url && !shownSystemIdsRef.current.has(n.id)
+            );
+            if (unreadSystem.length > 0) {
+                unreadSystem.forEach((n) => shownSystemIdsRef.current.add(n.id));
+                setPopupQueue((prev) => {
+                    const existingIds = new Set(prev.map((p) => p.id || p._id));
+                    const fresh = unreadSystem.filter((n) => !existingIds.has(n.id));
+                    return [...fresh, ...prev].slice(0, 10);
+                });
+            }
         } catch (err) {
             console.error('Fetch notifications error:', err);
         }
     }, [user]);
 
     useEffect(() => {
-        if (user) fetchNotifications();
+        if (user && !user.isGuest) fetchNotifications();
         else {
+            shownSystemIdsRef.current.clear();
             setNotifications([]);
             setUnreadCount(0);
             setPopupQueue([]);
@@ -84,11 +96,7 @@ export const NotificationProvider = ({ children }) => {
 
         if (notifId) {
             try {
-                const res = await axios.post(
-                    `${API_URL}/api/notifications/${notifId}/accept-game`,
-                    {},
-                    { withCredentials: true }
-                );
+                const res = await api.post(`/api/notifications/${notifId}/accept-game`, {});
                 if (res.data?.room_id) roomId = res.data.room_id;
             } catch (err) {
                 console.error('Accept game invite error:', err);
@@ -106,12 +114,62 @@ export const NotificationProvider = ({ children }) => {
     }, [navigate]);
 
     const markAsRead = useCallback(async (id) => {
+        const targetId = id?.toString?.();
+        if (!targetId) return;
         try {
-            await axios.post(`${API_URL}/api/notifications/${id}/read`, {}, { withCredentials: true });
-            setNotifications(prev => prev.map(n => (n.id || n._id) === id ? { ...n, is_read: true } : n));
-            setUnreadCount(c => Math.max(0, c - 1));
+            await api.post(`/api/notifications/${targetId}/read`, {});
+            let wasUnread = false;
+            setNotifications((prev) =>
+                prev.map((n) => {
+                    const nid = (n.id || n._id)?.toString?.();
+                    if (nid === targetId) {
+                        if (!n.is_read) wasUnread = true;
+                        return { ...n, is_read: true };
+                    }
+                    return n;
+                })
+            );
+            if (wasUnread) {
+                setUnreadCount((c) => Math.max(0, c - 1));
+            }
+            setPopupQueue((prev) => prev.filter((n) => (n.id || n._id)?.toString?.() !== targetId));
         } catch (err) {
             console.error('Mark read error:', err);
+        }
+    }, []);
+
+    const markAllAsRead = useCallback(async () => {
+        try {
+            await api.post('/api/notifications/read-all', {});
+            setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+            setUnreadCount(0);
+        } catch (err) {
+            console.error('Mark all read error:', err);
+        }
+    }, []);
+
+    const deleteNotification = useCallback(async (id) => {
+        const targetId = id?.toString?.();
+        if (!targetId) return;
+        try {
+            await api.delete(`/api/notifications/${targetId}`);
+            let wasUnread = false;
+            setNotifications((prev) =>
+                prev.filter((n) => {
+                    const nid = (n.id || n._id)?.toString?.();
+                    if (nid === targetId) {
+                        if (!n.is_read) wasUnread = true;
+                        return false;
+                    }
+                    return true;
+                })
+            );
+            if (wasUnread) {
+                setUnreadCount((c) => Math.max(0, c - 1));
+            }
+            setPopupQueue((prev) => prev.filter((n) => (n.id || n._id)?.toString?.() !== targetId));
+        } catch (err) {
+            console.error('Delete notification error:', err);
         }
     }, []);
 
@@ -126,6 +184,8 @@ export const NotificationProvider = ({ children }) => {
         fetchNotifications,
         acceptGameInvite,
         markAsRead,
+        markAllAsRead,
+        deleteNotification,
         removePopup: dismissPopup,
     };
 

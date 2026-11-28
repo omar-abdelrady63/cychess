@@ -4,6 +4,7 @@ const auth = require('../middleware/auth');
 const User = require('../models/User');
 const FriendRequest = require('../models/FriendRequest');
 const Notification = require('../models/Notification');
+const { escapeRegex } = require('../utils/text');
 
 router.get('/search', auth, async (req, res) => {
     try {
@@ -18,32 +19,49 @@ router.get('/search', auth, async (req, res) => {
         if (q.includes('#')) {
             const [username, discriminator] = q.split('#');
             users = await User.find({
-                username: new RegExp(username, 'i'),
-                discriminator: discriminator,
+                username: new RegExp(escapeRegex(username), 'i'),
+                discriminator: discriminator.trim(),
                 _id: { $ne: req.userId },
                 is_verified: true
             }).limit(10).select('-password_hash -verification_code');
         } else {
             users = await User.find({
-                username: new RegExp(q, 'i'),
+                username: new RegExp(escapeRegex(q), 'i'),
                 _id: { $ne: req.userId },
                 is_verified: true
             }).limit(10).select('-password_hash -verification_code');
         }
 
-        const results = await Promise.all(users.map(async (user) => {
-            const existingRequest = await FriendRequest.findOne({
+        const viewerId = req.userId.toString();
+        const userIds = users.map(u => u._id);
+        const requests = userIds.length > 0
+            ? await FriendRequest.find({
+                status: { $in: ['pending', 'accepted'] },
                 $or: [
-                    { sender: req.userId, receiver: user._id },
-                    { sender: user._id, receiver: req.userId }
+                    { sender: req.userId, receiver: { $in: userIds } },
+                    { sender: { $in: userIds }, receiver: req.userId }
                 ]
-            });
+            })
+            : [];
+
+        const requestByUserId = new Map();
+        for (const reqDoc of requests) {
+            const otherId = reqDoc.sender.toString() === viewerId
+                ? reqDoc.receiver.toString()
+                : reqDoc.sender.toString();
+            if (!requestByUserId.has(otherId) || reqDoc.status === 'accepted') {
+                requestByUserId.set(otherId, reqDoc);
+            }
+        }
+
+        const results = users.map((user) => {
+            const existingRequest = requestByUserId.get(user._id.toString());
 
             let status = 'none';
             if (existingRequest) {
                 if (existingRequest.status === 'accepted') {
                     status = 'friends';
-                } else if (existingRequest.sender.toString() === req.userId.toString()) {
+                } else if (existingRequest.sender.toString() === viewerId) {
                     status = 'sent';
                 } else {
                     status = 'received';
@@ -60,7 +78,7 @@ router.get('/search', auth, async (req, res) => {
                 rating: user.rating,
                 friend_status: status
             };
-        }));
+        });
 
         res.json({ users: results });
 
@@ -87,7 +105,15 @@ router.post('/send-request', auth, async (req, res) => {
             return res.status(404).json({ error: 'User not found' });
         }
 
+        const isBlocked =
+            (req.user.blockedUsers || []).some((id) => id.toString() === receiver_id.toString()) ||
+            (receiver.blockedUsers || []).some((id) => id.toString() === req.userId.toString());
+        if (isBlocked) {
+            return res.status(403).json({ error: 'Cannot send friend request to this user' });
+        }
+
         const existing = await FriendRequest.findOne({
+            status: { $in: ['pending', 'accepted'] },
             $or: [
                 { sender: req.userId, receiver: receiver_id },
                 { sender: receiver_id, receiver: req.userId }
@@ -186,8 +212,7 @@ router.post('/reject/:id', auth, async (req, res) => {
             return res.status(403).json({ error: 'Unauthorized' });
         }
 
-        friendRequest.status = 'rejected';
-        await friendRequest.save();
+        await friendRequest.deleteOne();
 
         res.json({ success: true, message: 'Friend request rejected' });
 
@@ -206,6 +231,7 @@ router.get('/', auth, async (req, res) => {
             username: friend.username,
             discriminator: friend.discriminator,
             full_name: friend.full_name,
+            avatar: friend.avatar,
             is_online: friend.is_online,
             status: friend.status,
             rating: friend.rating
@@ -226,13 +252,15 @@ router.get('/pending', auth, async (req, res) => {
             status: 'pending'
         }).populate('sender', '-password_hash -verification_code');
 
-        const requestsData = requests.map(req => ({
-            id: req._id,
-            sender_id: req.sender._id,
-            sender_username: req.sender.username,
-            sender_discriminator: req.sender.discriminator,
-            sender_full_name: req.sender.full_name
-        }));
+        const requestsData = requests
+            .filter(r => r.sender)
+            .map(r => ({
+                id: r._id,
+                sender_id: r.sender._id,
+                sender_username: r.sender.username,
+                sender_discriminator: r.sender.discriminator,
+                sender_full_name: r.sender.full_name
+            }));
 
         res.json({ requests: requestsData });
 
@@ -265,7 +293,7 @@ router.post('/block/:id', auth, async (req, res) => {
     try {
         const userToBlockId = req.params.id;
 
-        if (userToBlockId === req.userId) {
+        if (userToBlockId === req.userId.toString()) {
             return res.status(400).json({ error: 'Cannot block yourself' });
         }
 

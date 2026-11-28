@@ -1,0 +1,12 @@
+node_modules
+dist
+.env
+.env.*
+.git
+coverage
+src/__tests__
+*.test.*
+npm-debug.log*
+.vercel
+Dockerfile
+.dockerignore

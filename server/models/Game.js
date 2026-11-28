@@ -40,6 +40,8 @@ const gameSchema = new mongoose.Schema({
             'stalemate',
             'insufficient_material',
             'threefold_repetition',
+            'fifty_move_rule',
+            'draw',
             'agreement',
             'draw_agreement',
             'resignation',
@@ -91,6 +93,23 @@ const gameSchema = new mongoose.Schema({
         type: Date
     }
 });
+
+gameSchema.index({ white_player: 1, status: 1, completed_at: -1 });
+gameSchema.index({ black_player: 1, status: 1, completed_at: -1 });
+
+gameSchema.statics.getLiveClocks = function (game, nowMs = Date.now()) {
+    let whiteTime = game?.white_time ?? 0;
+    let blackTime = game?.black_time ?? 0;
+    if (game?.status === 'active' && game?.last_move_time) {
+        const elapsed = Math.max(0, (nowMs - new Date(game.last_move_time).getTime()) / 1000);
+        if (game.current_turn === 'white') {
+            whiteTime = Math.max(0, whiteTime - elapsed);
+        } else if (game.current_turn === 'black') {
+            blackTime = Math.max(0, blackTime - elapsed);
+        }
+    }
+    return { white_time: whiteTime, black_time: blackTime };
+};
 
 const Game = mongoose.model('Game', gameSchema);
 

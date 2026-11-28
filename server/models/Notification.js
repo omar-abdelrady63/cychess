@@ -10,7 +10,7 @@ const notificationSchema = new mongoose.Schema({
     type: {
         type: String,
         required: true,
-        enum: ['friend_request', 'request_accepted', 'game_invite', 'game_started', 'game_ended']
+        enum: ['friend_request', 'request_accepted', 'game_invite', 'game_started', 'game_ended', 'system']
     },
     title: {
         type: String,
@@ -35,7 +35,8 @@ const notificationSchema = new mongoose.Schema({
 });
 
 notificationSchema.index({ user: 1, is_read: 1 });
-notificationSchema.index({ created_at: -1 });
+notificationSchema.index({ user: 1, created_at: -1 });
+notificationSchema.index({ created_at: 1 }, { expireAfterSeconds: 60 * 60 * 24 });
 
 const Notification = mongoose.model('Notification', notificationSchema);
 

@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import ProfileHeader from '../components/Profile/ProfileHeader';
 import MatchHistory from '../components/Profile/MatchHistory';
 import FriendsGrid from '../components/Profile/FriendsGrid';
-import { Loader } from 'lucide-react';
+import { Loader2, AlertCircle } from 'lucide-react';
+import { api } from '../config/api';
 
 const PublicProfile = () => {
     const { username } = useParams();
@@ -15,27 +15,27 @@ const PublicProfile = () => {
     const [profile, setProfile] = useState(null);
     const [history, setHistory] = useState([]);
     const [friends, setFriends] = useState([]);
+    const [playerBot, setPlayerBot] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [activeTab, setActiveTab] = useState('history');
-
-    const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
     useEffect(() => {
         const fetchProfileData = async () => {
             setLoading(true);
             setError(null);
             try {
-
-                const profileRes = await axios.get(`${API_URL}/api/users/${username}`);
+                const encoded = encodeURIComponent(username);
+                const [profileRes, historyRes, friendsRes, botRes] = await Promise.all([
+                    api.get(`/api/users/${encoded}`),
+                    api.get(`/api/users/${encoded}/history`),
+                    api.get(`/api/users/${encoded}/friends`),
+                    api.get(`/api/bots/by-user/${encoded}`).catch(() => null),
+                ]);
                 setProfile(profileRes.data);
-
-                const historyRes = await axios.get(`${API_URL}/api/users/${username}/history`);
                 setHistory(historyRes.data.history);
-
-                const friendsRes = await axios.get(`${API_URL}/api/users/${username}/friends`);
                 setFriends(friendsRes.data.friends);
-
+                setPlayerBot(botRes?.data?.bot || null);
             } catch (err) {
                 console.error('Error fetching profile:', err);
                 setError(err.response?.data?.error || 'Failed to load profile');
@@ -54,26 +54,21 @@ const PublicProfile = () => {
             navigate('/login');
             return;
         }
-
         if (currentUser?.isGuest) {
-            alert('Please login to add friends');
+            setError('Sign in to add friends.');
             return;
         }
 
         try {
             const { friend_status, user } = profile;
-
             if (friend_status === 'none') {
-
-                await axios.post(`${API_URL}/api/friends/send-request`, {
+                await api.post('/api/friends/send-request', {
                     receiver_id: user.id
                 });
-                setProfile(prev => ({ ...prev, friend_status: 'sent' }));
+                setProfile((prev) => ({ ...prev, friend_status: 'sent' }));
             } else if (friend_status === 'received') {
-
-                navigate('/dashboard');
+                navigate('/dashboard/friends');
             }
-
         } catch (err) {
             console.error('Friend action error:', err);
         }
@@ -81,61 +76,68 @@ const PublicProfile = () => {
 
     if (loading) {
         return (
-            <div className="flex items-center justify-center min-h-[calc(100vh-64px)]">
-                <Loader className="animate-spin text-accent" size={48} />
+            <div className="flex items-center justify-center py-24">
+                <Loader2 className="animate-spin text-primary" size={36} aria-label="Loading profile" />
             </div>
         );
     }
 
     if (error) {
         return (
-            <div className="flex flex-col items-center justify-center min-h-[calc(100vh-64px)] gap-4">
-                <div className="text-red-500 text-xl font-semibold">{error}</div>
-                <button
-                    onClick={() => navigate('/dashboard')}
-                    className="px-6 py-2 bg-secondary text-white rounded-lg hover:bg-secondary-hover transition-colors"
-                >
-                    Go Home
+            <div className="max-w-md mx-auto py-16 text-center space-y-4">
+                <div role="alert" className="alert alert-error justify-center">
+                    <AlertCircle size={18} aria-hidden="true" />
+                    <span>{error}</span>
+                </div>
+                <button type="button" onClick={() => navigate('/dashboard')} className="btn-primary">
+                    Back to Play Online
                 </button>
             </div>
         );
     }
 
     return (
-        <div className="container mx-auto px-4 py-8 max-w-5xl">
+        <div className="max-w-5xl mx-auto space-y-8 pb-8">
             {profile && (
                 <ProfileHeader
                     user={profile.user}
                     friendStatus={profile.friend_status}
                     onFriendAction={handleFriendAction}
+                    playerBot={playerBot}
                 />
             )}
 
-            <div className="mt-8">
-                { }
-                <div className="flex border-b border-white/10 mb-6">
+            <div>
+                <div role="tablist" aria-label="Profile sections" className="flex border-b border-border mb-6 gap-2">
                     <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === 'history'}
                         onClick={() => setActiveTab('history')}
-                        className={`px-6 py-3 font-medium text-sm transition-colors border-b-2 ${activeTab === 'history'
-                            ? 'border-accent text-accent'
-                            : 'border-transparent text-text-secondary hover:text-white'
-                            }`}
+                        className={`px-4 py-3 font-semibold text-sm transition-colors border-b-2 cursor-pointer ${
+                            activeTab === 'history'
+                                ? 'border-primary text-primary'
+                                : 'border-transparent text-muted-foreground hover:text-foreground'
+                        }`}
                     >
                         Match History
                     </button>
                     <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === 'friends'}
                         onClick={() => setActiveTab('friends')}
-                        className={`px-6 py-3 font-medium text-sm transition-colors border-b-2 ${activeTab === 'friends'
-                            ? 'border-accent text-accent'
-                            : 'border-transparent text-text-secondary hover:text-white'
-                            }`}
+                        className={`px-4 py-3 font-semibold text-sm transition-colors border-b-2 cursor-pointer ${
+                            activeTab === 'friends'
+                                ? 'border-primary text-primary'
+                                : 'border-transparent text-muted-foreground hover:text-foreground'
+                        }`}
                     >
                         Friends ({friends.length})
                     </button>
                 </div>
 
-                { }
-                <div className="bg-secondary/30 rounded-xl border border-white/5 backdrop-blur-sm min-h-[300px]">
+                <div className="card p-0 overflow-hidden min-h-[260px]">
                     {activeTab === 'history' ? (
                         <MatchHistory history={history} />
                     ) : (

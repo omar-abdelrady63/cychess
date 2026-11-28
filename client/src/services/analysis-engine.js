@@ -1,306 +1,412 @@
-
-
 import { Chess } from 'chess.js';
+import { API_URL, api, authHeaders } from '../config/api';
 import stockfishService from './stockfish-service';
 
-export const MOVE_CLASSIFICATIONS = {
-    SENSATIONAL: {
-        name: 'SENSATIONAL!',
-        type: 'brilliant',
-        color: 'purple-gold',
-        sound: 'SENSATIONAL.mp3',
-        threshold: { type: 'gain', value: 150 }
-    },
-    HOLLOW_PURPLE: {
-        name: 'Hollow Purple',
-        type: 'great',
-        color: 'purple',
-        sound: 'imaginary-purple.mp3',
-        threshold: { type: 'gain', min: 50, max: 150 }
-    },
-    FLAWLESS_VICTORY: {
-        name: 'Flawless Victory',
-        type: 'best',
-        color: 'gold',
-        sound: 'flawless-victory.mp3',
-        threshold: { type: 'loss', value: 10 }
-    },
-    EXCELLENT: {
-        name: 'Excellent',
-        type: 'excellent',
-        color: 'blue',
-        sound: 'domain-expansion.mp3',
-        threshold: { type: 'loss', min: 10, max: 25 }
-    },
-    DOMAIN_EXPANSION: {
-        name: 'Domain Expansion',
-        type: 'good',
-        color: 'blue',
-        sound: 'domain-expansion.mp3',
-        threshold: { type: 'loss', min: 25, max: 50 }
-    },
-    BRUH: {
-        name: 'Bruh',
-        type: 'book',
-        color: 'yellow',
-        sound: 'bruh.mp3',
-        threshold: { type: 'book' }
-    },
-    OBJECTION: {
-        name: 'Objection!',
-        type: 'inaccuracy',
-        color: 'orange',
-        sound: 'objection.mp3',
-        threshold: { type: 'loss', min: 50, max: 100 }
-    },
-    FAAH: {
-        name: 'Faah',
-        type: 'mistake',
-        color: 'orange',
-        sound: 'faaah.mp3',
-        threshold: { type: 'loss', min: 100, max: 200 }
-    },
-    FINISH_HIM: {
-        name: 'Finish Him',
-        type: 'blunder',
-        color: 'red',
-        sound: 'finishHim.mp3',
-        threshold: { type: 'loss', min: 200, max: 400 }
-    },
-    FATALITY: {
-        name: 'Fatality',
-        type: 'critical_blunder',
-        color: 'blood-red',
-        sound: 'faitality.mp3',
-        threshold: { type: 'loss', value: 400 }
-    },
-    PLANKTON_AUGH: {
-        name: 'Plankton Augh',
-        type: 'missed_win',
-        color: 'green',
-        sound: 'plankton-augh.mp3',
-        threshold: { type: 'missed_mate' }
-    }
+export const CLASSIFICATION_META = {
+    Best: { label: 'Best', symbol: '★', color: '#34B37B', bg: 'rgba(52, 179, 123, 0.16)' },
+    Excellent: { label: 'Excellent', symbol: '!', color: '#4ADE80', bg: 'rgba(74, 222, 128, 0.14)' },
+    Good: { label: 'Good', symbol: '✓', color: '#94A3B8', bg: 'rgba(148, 163, 184, 0.14)' },
+    Inaccuracy: { label: 'Inaccuracy', symbol: '?!', color: '#FACC15', bg: 'rgba(250, 204, 21, 0.15)' },
+    Mistake: { label: 'Mistake', symbol: '?', color: '#FB923C', bg: 'rgba(251, 146, 60, 0.16)' },
+    Blunder: { label: 'Blunder', symbol: '??', color: '#E55353', bg: 'rgba(229, 83, 83, 0.18)' },
+    'Missed Win': { label: 'Missed Win', symbol: '×', color: '#F472B6', bg: 'rgba(244, 114, 182, 0.16)' },
 };
 
-function classifyMove(cpLoss, isBook, missedMate, bestMove, playedMove) {
+const EMPTY_COUNTS = () => ({
+    Best: 0,
+    Excellent: 0,
+    Good: 0,
+    Inaccuracy: 0,
+    Mistake: 0,
+    Blunder: 0,
+    'Missed Win': 0,
+});
 
-    if (missedMate) {
-        return MOVE_CLASSIFICATIONS.PLANKTON_AUGH;
-    }
-
-    if (isBook) {
-        return MOVE_CLASSIFICATIONS.BRUH;
-    }
-
-    if (cpLoss <= -150) {
-        return MOVE_CLASSIFICATIONS.SENSATIONAL;
-    }
-
-    if (cpLoss <= -50) {
-        return MOVE_CLASSIFICATIONS.HOLLOW_PURPLE;
-    }
-
-    if (cpLoss >= -10 && cpLoss <= 10) {
-        return MOVE_CLASSIFICATIONS.FLAWLESS_VICTORY;
-    }
-
-    if (cpLoss > 10 && cpLoss <= 25) {
-        return MOVE_CLASSIFICATIONS.EXCELLENT;
-    }
-
-    if (cpLoss > 25 && cpLoss <= 50) {
-        return MOVE_CLASSIFICATIONS.DOMAIN_EXPANSION;
-    }
-
-    if (cpLoss > 50 && cpLoss <= 100) {
-        return MOVE_CLASSIFICATIONS.OBJECTION;
-    }
-
-    if (cpLoss > 100 && cpLoss <= 200) {
-        return MOVE_CLASSIFICATIONS.FAAH;
-    }
-
-    if (cpLoss > 200 && cpLoss <= 400) {
-        return MOVE_CLASSIFICATIONS.FINISH_HIM;
-    }
-
-    if (cpLoss > 400) {
-        return MOVE_CLASSIFICATIONS.FATALITY;
-    }
-
-    return MOVE_CLASSIFICATIONS.DOMAIN_EXPANSION;
+export function winChance(cp) {
+    if (!Number.isFinite(cp)) return 50;
+    if (cp >= 9000) return 100;
+    if (cp <= -9000) return 0;
+    const clamped = Math.max(-1000, Math.min(1000, cp));
+    return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * clamped)) - 1);
 }
 
-export async function analyzeGame(pgn, onMoveAnalyzed = null, signal = null, startIndex = 0) {
-    const chess = new Chess();
+export function moveAccuracy(winBefore, winAfter) {
+    const drop = Math.max(0, winBefore - winAfter);
+    const raw = 103.1668 * Math.exp(-0.04354 * drop) - 3.1669;
+    return Math.max(0, Math.min(100, Math.round(raw * 10) / 10));
+}
 
+export function computeCpLoss(evalBefore, evalAfter) {
+    if (evalAfter?.isMate && evalAfter.mateIn === 0) return 0;
+    return Math.max(0, (evalBefore?.score ?? 0) + (evalAfter?.score ?? 0));
+}
+
+export function classifyMove(cpLoss, evalBefore, evalAfter, playedUci = '') {
+    if (evalAfter?.isMate && evalAfter.mateIn === 0) return 'Best';
+    if (playedUci && evalBefore?.bestMove && evalBefore.bestMove === playedUci) return 'Best';
+
+    const winBefore = winChance(evalBefore?.score ?? 0);
+    const winAfter = winChance(-(evalAfter?.score ?? 0));
+    const winDrop = Math.max(0, winBefore - winAfter);
+
+    const missedForcedMate =
+        evalBefore?.isMate &&
+        evalBefore.mateIn > 0 &&
+        !(evalAfter?.isMate && evalAfter.mateIn <= 0);
+    if (missedForcedMate || (winBefore >= 85 && winAfter <= 55)) {
+        return 'Missed Win';
+    }
+
+    if (cpLoss <= 10) return 'Best';
+    if (cpLoss >= 250 || winDrop >= 20) return 'Blunder';
+    if (cpLoss >= 100 || winDrop >= 10) return 'Mistake';
+    if (cpLoss >= 50 || winDrop >= 5) return 'Inaccuracy';
+    if (cpLoss <= 25 && winDrop < 2.5) return 'Excellent';
+    return 'Good';
+}
+
+export function uciLineToSan(fen, uciLine, maxPlies = 5) {
+    if (!fen || !uciLine || typeof uciLine !== 'string') return '';
+    const tokens = uciLine.trim().split(/\s+/).filter(Boolean).slice(0, maxPlies);
+    if (tokens.length === 0) return '';
     try {
-        chess.loadPgn(pgn);
-    } catch (error) {
-        throw new Error('Invalid PGN format');
-    }
-
-    const history = chess.history({ verbose: true });
-
-    if (startIndex < 0 || startIndex >= history.length) {
-        if (startIndex === 0 && history.length === 0) return []; 
-        if (startIndex >= history.length) return []; 
-    }
-
-    const analyzedMoves = [];
-
-    if (!stockfishService.isReady) {
-        await stockfishService.init();
-    }
-
-    chess.reset();
-    for (let i = 0; i < startIndex; i++) {
-        chess.move(history[i]);
-    }
-
-    for (let i = startIndex; i < history.length; i++) {
-
-        if (signal && signal.aborted) {
-            console.log('Analysis aborted at move', i);
-            break;
-        }
-
-        await new Promise(resolve => setTimeout(resolve, 0));
-
-        try {
-            const move = history[i];
-
-            const fenBefore = chess.fen();
-
-            const evalBefore = await stockfishService.analyzePosition(fenBefore, 15, 10000);
-
-            chess.move(move); 
-
-            const fenAfter = chess.fen();
-
-            const evalAfter = await stockfishService.analyzePosition(fenAfter, 15, 10000);
-
-            const isWhite = move.color === 'w';
-            const scoreBefore = isWhite ? evalBefore.score : -evalBefore.score;
-            const scoreAfter = isWhite ? -evalAfter.score : evalAfter.score;
-            const cpLoss = scoreBefore - scoreAfter;
-
-            const bestMove = evalBefore.bestMove ? evalBefore.bestMove.toLowerCase() : '';
-            const playedMove = (move.from + move.to + (move.promotion || '')).toLowerCase();
-            const isBestMove = bestMove === playedMove;
-
-            const missedMate = evalBefore.isMate && evalBefore.mateIn > 0 && !isBestMove;
-
-            const isBook = i < 10 && Math.abs(cpLoss) < 20;
-
-            const classification = classifyMove(cpLoss, isBook, missedMate, bestMove, playedMove);
-
-            const moveData = {
-                moveNumber: Math.floor(i / 2) + 1,
-                color: move.color,
-                san: move.san,
-                from: move.from,
-                to: move.to,
-                promotion: move.promotion,
-                fen: fenAfter,
-                evalBefore: evalBefore.score,
-                evalAfter: evalAfter.score,
-                cpLoss: Math.round(cpLoss),
-                bestMove,
-                isBestMove,
-                classification: classification.name,
-                classificationType: classification.type,
-                classificationColor: classification.color,
-                sound: classification.sound
-            };
-
-            analyzedMoves.push(moveData);
-
-            if (onMoveAnalyzed) {
-                onMoveAnalyzed(moveData, i);
-            }
-
-        } catch (err) {
-            console.error(`Error analyzing move ${i + 1}:`, err);
-
-            if (err.message.includes('terminated') || err.message.includes('timeout')) {
-
-                console.error('Critical analysis error, stopping loop');
+        const chess = new Chess(fen);
+        const sans = [];
+        for (const uci of tokens) {
+            if (uci.length < 4) break;
+            let move = null;
+            try {
+                move = chess.move({
+                    from: uci.slice(0, 2),
+                    to: uci.slice(2, 4),
+                    promotion: uci.slice(4, 5) || undefined,
+                });
+            } catch {
                 break;
             }
+            if (!move) break;
+            sans.push(move.san);
         }
+        return sans.join(' ');
+    } catch {
+        return '';
     }
-
-    return analyzedMoves;
 }
 
-export function getAnalysisSummary(analyzedMoves) {
-    const summary = {
-        totalMoves: analyzedMoves.length,
-        white: {
-            sensational: 0,
-            hollowPurple: 0,
-            flawlessVictory: 0,
-            excellent: 0,
-            domainExpansion: 0,
-            bruh: 0,
-            objection: 0,
-            faah: 0,
-            finishHim: 0,
-            fatality: 0,
-            planktonAugh: 0,
-            avgCpLoss: 0
-        },
-        black: {
-            sensational: 0,
-            hollowPurple: 0,
-            flawlessVictory: 0,
-            excellent: 0,
-            domainExpansion: 0,
-            bruh: 0,
-            objection: 0,
-            faah: 0,
-            finishHim: 0,
-            fatality: 0,
-            planktonAugh: 0,
-            avgCpLoss: 0
+export function formatEval(whiteScore, isMate = false, whiteMateIn = 0) {
+    if (isMate) {
+        if (whiteMateIn === 0) return '#';
+        return whiteMateIn > 0 ? `M${whiteMateIn}` : `-M${Math.abs(whiteMateIn)}`;
+    }
+    if (Math.abs(whiteScore) >= 9900) {
+        return whiteScore > 0 ? '+M' : '-M';
+    }
+    if (Math.abs(whiteScore) < 5) return '0.0';
+    return `${whiteScore > 0 ? '+' : ''}${(whiteScore / 100).toFixed(1)}`;
+}
+
+export function evalToWhitePct(whiteScore, isMate = false, whiteMateIn = 0) {
+    if (isMate && whiteMateIn === 0) {
+        return whiteScore >= 0 ? 100 : 0;
+    }
+    return Math.max(5, Math.min(95, winChance(whiteScore)));
+}
+
+function toWhiteEval(evalObj, sideToMove = 'w') {
+    const sign = sideToMove === 'b' ? -1 : 1;
+    const isMate = Boolean(evalObj?.isMate);
+    const whiteScore = (evalObj?.score ?? 0) * sign;
+    const whiteMateIn = isMate ? (evalObj?.mateIn ?? 0) * sign : 0;
+    return {
+        whiteScore,
+        isMate,
+        whiteMateIn,
+        whiteWinPct: evalToWhitePct(whiteScore, isMate, whiteMateIn),
+    };
+}
+
+export function parseGameMoves(pgn) {
+    if (!pgn || typeof pgn !== 'string') return { startFen: new Chess().fen(), moves: [] };
+    const chess = new Chess();
+    chess.loadPgn(pgn);
+    const history = chess.history({ verbose: true });
+    if (history.length === 0) return { startFen: chess.fen(), moves: [] };
+    return {
+        startFen: history[0].before,
+        moves: history.map((m, i) => ({
+            ply: i,
+            moveNumber: Math.floor(i / 2) + 1,
+            color: m.color,
+            san: m.san,
+            uci: m.from + m.to + (m.promotion || ''),
+            from: m.from,
+            to: m.to,
+            fen: m.after,
+            fenBefore: m.before,
+        })),
+    };
+}
+
+function buildMoveRecord(move, evalBefore, evalAfter) {
+    const nextTurn = move.color === 'w' ? 'b' : 'w';
+    const whiteEval = toWhiteEval(evalAfter, nextTurn);
+    const cpLoss = computeCpLoss(evalBefore, evalAfter);
+    const winBefore = winChance(evalBefore?.score ?? 0);
+    const winAfter = winChance(-(evalAfter?.score ?? 0));
+    const winDrop = Math.max(0, Math.round((winBefore - winAfter) * 10) / 10);
+    const accuracy = moveAccuracy(winBefore, winAfter);
+    const classification = classifyMove(cpLoss, evalBefore, evalAfter, move.uci);
+    const bestMove = evalBefore?.bestMove || '';
+    const bestMoveSan = uciLineToSan(move.fenBefore, bestMove, 1) || bestMove;
+    const replyBestMove = evalAfter?.bestMove || '';
+    const pvSource = evalAfter?.pv || replyBestMove;
+    const pvSan = uciLineToSan(move.fen, pvSource, 5);
+
+    return {
+        ...move,
+        evalBefore,
+        evalAfter,
+        ...whiteEval,
+        cpLoss,
+        winDrop,
+        accuracy,
+        classification,
+        bestMove,
+        bestMoveSan,
+        replyBestMove,
+        pvSan,
+    };
+}
+
+async function streamServerAnalysis(pgn, depth, startIndex, signal, onEvalPair) {
+    const response = await fetch(`${API_URL}/api/game/analyze-stream`, {
+        method: 'POST',
+        headers: authHeaders(true),
+        credentials: 'include',
+        body: JSON.stringify({ pgn, startIndex, depth }),
+        signal,
+    });
+    if (!response.ok || !response.body) {
+        throw new Error(`Stream endpoint unavailable (${response.status})`);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    const drainBuffer = (flushAll) => {
+        const parts = buffer.split('\n');
+        buffer = flushAll ? '' : (parts.pop() || '');
+        for (const raw of parts) {
+            const line = raw.trim();
+            if (!line) continue;
+            const parsed = JSON.parse(line);
+            if (parsed.error) throw new Error(parsed.error);
+            if (typeof parsed.index === 'number' && parsed.evalBefore && parsed.evalAfter) {
+                onEvalPair(parsed);
+            }
         }
     };
 
-    let whiteCpTotal = 0;
-    let blackCpTotal = 0;
-    let whiteMoves = 0;
-    let blackMoves = 0;
+    while (true) {
+        if (signal?.aborted) throw new Error('Analysis aborted');
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        drainBuffer(false);
+    }
+    buffer += decoder.decode();
+    drainBuffer(true);
+}
 
-    analyzedMoves.forEach(move => {
-        const side = move.color === 'w' ? 'white' : 'black';
+export async function analyzePosition(fen, depth = 14, signal = null) {
+    if (!fen || typeof fen !== 'string') throw new Error('Valid FEN required');
+    if (signal?.aborted) throw new Error('Analysis aborted');
 
-        if (move.color === 'w') {
-            whiteCpTotal += move.cpLoss;
-            whiteMoves++;
-        } else {
-            blackCpTotal += move.cpLoss;
-            blackMoves++;
+    let raw = null;
+    let engine = 'browser';
+
+    if (typeof fetch === 'function') {
+        try {
+            const res = await fetch(`${API_URL}/api/game/analyze-fen`, {
+                method: 'POST',
+                headers: authHeaders(true),
+                credentials: 'include',
+                body: JSON.stringify({ fen, depth }),
+                signal,
+            });
+            if (res.ok) {
+                raw = await res.json();
+                engine = raw.engine || 'server';
+            }
+        } catch (err) {
+            if (signal?.aborted || err?.name === 'AbortError') {
+                throw new Error('Analysis aborted');
+            }
         }
+    }
 
-        switch (move.classificationType) {
-            case 'brilliant': summary[side].sensational++; break;
-            case 'great': summary[side].hollowPurple++; break;
-            case 'best': summary[side].flawlessVictory++; break;
-            case 'excellent': summary[side].excellent++; break;
-            case 'good': summary[side].domainExpansion++; break;
-            case 'book': summary[side].bruh++; break;
-            case 'inaccuracy': summary[side].objection++; break;
-            case 'mistake': summary[side].faah++; break;
-            case 'blunder': summary[side].finishHim++; break;
-            case 'critical_blunder': summary[side].fatality++; break;
-            case 'missed_win': summary[side].planktonAugh++; break;
+    if (!raw) {
+        if (signal?.aborted) throw new Error('Analysis aborted');
+        raw = await stockfishService.analyzePosition(fen, depth);
+        engine = 'browser';
+    }
+
+    let turn = 'w';
+    try {
+        turn = new Chess(fen).turn();
+    } catch {
+        // Default white turn on partial FEN
+    }
+
+    const whiteEval = toWhiteEval(raw, turn);
+    const bestMove = raw.bestMove || '';
+    const bestMoveSan = uciLineToSan(fen, bestMove, 1) || bestMove;
+    const pv = raw.pv || '';
+    const pvSan = uciLineToSan(fen, pv || bestMove, 5);
+
+    return {
+        score: raw.score ?? 0,
+        bestMove,
+        bestMoveSan,
+        pv,
+        pvSan,
+        engine,
+        ...whiteEval,
+    };
+}
+
+export async function analyzeGame(pgn, onMoveOrOpts = null, signalArg = null, startIndexArg = 0) {
+    const opts =
+        typeof onMoveOrOpts === 'function' || onMoveOrOpts === null
+            ? { onMove: onMoveOrOpts, signal: signalArg, startIndex: startIndexArg, depth: 12 }
+            : onMoveOrOpts || {};
+
+    const { onMove = null, signal = null, startIndex = 0, depth = 12 } = opts;
+
+    const { moves } = parseGameMoves(pgn);
+    if (moves.length === 0 || startIndex >= moves.length || signal?.aborted) return [];
+
+    const results = [];
+
+    if (typeof window !== 'undefined' && typeof fetch === 'function') {
+        try {
+            await streamServerAnalysis(pgn, depth, startIndex, signal, ({ index, evalBefore, evalAfter }) => {
+                const move = moves[index];
+                if (!move) return;
+                const record = buildMoveRecord(move, evalBefore, evalAfter);
+                results[index - startIndex] = record;
+                onMove?.(record, index + 1, moves.length);
+            });
+            return results.filter(Boolean);
+        } catch (err) {
+            if (signal?.aborted || err?.name === 'AbortError' || err?.message === 'Analysis aborted') {
+                return results.filter(Boolean);
+            }
         }
-    });
+    }
 
-    summary.white.avgCpLoss = whiteMoves > 0 ? Math.round(whiteCpTotal / whiteMoves) : 0;
-    summary.black.avgCpLoss = blackMoves > 0 ? Math.round(blackCpTotal / blackMoves) : 0;
+    if (results.length > 0 && results.length >= moves.length - startIndex) {
+        return results;
+    }
 
-    return summary;
+    const resumeAt = startIndex + results.length;
+    if (resumeAt >= moves.length) return results;
+
+    const sliceFens = [moves[resumeAt].fenBefore, ...moves.slice(resumeAt).map((m) => m.fen)];
+
+    if (typeof Worker !== 'undefined') {
+        const evals = new Array(sliceFens.length).fill(null);
+        let cursor = 0;
+
+        await stockfishService.analyzeBatch(
+            sliceFens,
+            depth,
+            (fenIdx, evalRes) => {
+                evals[fenIdx] = evalRes;
+                while (cursor < moves.length - resumeAt && evals[cursor] && evals[cursor + 1]) {
+                    const globalIdx = resumeAt + cursor;
+                    const record = buildMoveRecord(moves[globalIdx], evals[cursor], evals[cursor + 1]);
+                    results.push(record);
+                    onMove?.(record, globalIdx + 1, moves.length);
+                    cursor += 1;
+                }
+            },
+            signal
+        );
+        return results;
+    }
+
+    let prevEval = await stockfishService.analyzePosition(sliceFens[0], depth);
+    for (let k = 0; k < sliceFens.length - 1; k++) {
+        if (signal?.aborted) break;
+        const nextEval = await stockfishService.analyzePosition(sliceFens[k + 1], depth);
+        const globalIdx = resumeAt + k;
+        const record = buildMoveRecord(moves[globalIdx], prevEval, nextEval);
+        results.push(record);
+        onMove?.(record, globalIdx + 1, moves.length);
+        prevEval = nextEval;
+    }
+
+    return results;
+}
+
+export async function fetchGameForAnalysis(gameId, apiClient = api) {
+    const { data } = await apiClient.get(`/api/game/id/${gameId}`);
+    const game = data.game || data;
+    let pgn = game.pgn;
+    if (!pgn) {
+        const pgnRes = await apiClient.get(`/api/game/${gameId}/pgn`);
+        pgn = pgnRes.data.pgn;
+    }
+    if (!pgn) throw new Error('No PGN record exists for this game.');
+    return { pgn, game };
+}
+
+export function getAnalysisSummary(moves) {
+    const emptySide = () => ({ accuracy: 100, avgCpLoss: 0, counts: EMPTY_COUNTS() });
+    if (!Array.isArray(moves) || moves.length === 0) {
+        return { white: emptySide(), black: emptySide(), keyMoments: [] };
+    }
+
+    const sideStats = (color) => {
+        const sideMoves = moves.filter((m) => m.color === color);
+        const counts = EMPTY_COUNTS();
+        if (sideMoves.length === 0) return { accuracy: 100, avgCpLoss: 0, counts };
+
+        let accSum = 0;
+        let cpSum = 0;
+        for (const m of sideMoves) {
+            if (counts[m.classification] !== undefined) {
+                counts[m.classification] += 1;
+            }
+            accSum += m.accuracy ?? 100;
+            cpSum += m.cpLoss ?? 0;
+        }
+        return {
+            accuracy: Math.round((accSum / sideMoves.length) * 10) / 10,
+            avgCpLoss: Math.round((cpSum / sideMoves.length) * 10) / 10,
+            counts,
+        };
+    };
+
+    const keyMoments = moves
+        .filter((m) => m.classification === 'Blunder' || m.classification === 'Mistake' || m.classification === 'Missed Win')
+        .sort((a, b) => (b.winDrop || 0) - (a.winDrop || 0) || (b.cpLoss || 0) - (a.cpLoss || 0))
+        .slice(0, 5)
+        .map((m) => ({
+            ply: m.ply,
+            moveNumber: m.moveNumber,
+            color: m.color,
+            san: m.san,
+            classification: m.classification,
+            bestMoveSan: m.bestMoveSan,
+            winDrop: m.winDrop,
+        }));
+
+    return {
+        white: sideStats('w'),
+        black: sideStats('b'),
+        keyMoments,
+    };
 }

@@ -1,61 +1,130 @@
 import { useTheme } from '../context/ThemeContext';
+import { renderPieceSvg } from '../config/pieceSets';
+import { Check } from 'lucide-react';
+
+const PREVIEW_PIECES = ['wK', 'wQ', 'wN', 'bK', 'bN', 'bP'];
+
+const ActivePill = () => (
+    <span
+        aria-hidden="true"
+        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary text-primary-foreground text-xs font-semibold shrink-0"
+    >
+        <Check size={13} />
+        Active
+    </span>
+);
+
+const cardClass = (isActive) =>
+    `rounded-2xl border-2 p-5 text-left transition-all cursor-pointer flex flex-col justify-between gap-4 ${
+        isActive ? 'border-primary bg-[var(--accent-soft)]' : 'border-border bg-card hover:border-muted-foreground/40'
+    }`;
 
 const Themes = () => {
-    const { theme: currentTheme, changeTheme, themes, themeConfig } = useTheme();
+    const {
+        theme: currentTheme,
+        changeTheme,
+        themes,
+        themeConfig,
+        boardTheme,
+        pieceSet,
+        changePieceSet,
+        pieceSets,
+        pieceSetConfig
+    } = useTheme();
 
     return (
-        <div className="space-y-6 pb-8">
-            <div>
-                <h1 className="text-2xl sm:text-3xl font-bold text-text-primary">Themes</h1>
-                <p className="text-text-secondary opacity-80 mt-1">Choose a color palette for the app</p>
-            </div>
+        <div className="space-y-10 pb-8">
+            <header className="space-y-1">
+                <h1 className="page-title">Board &amp; Pieces Themes</h1>
+                <p className="text-muted-foreground text-sm sm:text-base">
+                    Customize chessboard squares and piece styles.
+                </p>
+            </header>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-                {themes.map((themeKey) => {
-                    const themeInfo = themeConfig[themeKey];
-                    const isActive = currentTheme === themeKey;
-                    const colors = themeInfo.colors || [];
+            <section className="space-y-4">
+                <h2 className="text-lg font-bold text-foreground">Piece sets</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {pieceSets.map((setKey) => {
+                        const info = pieceSetConfig[setKey];
+                        const isActive = pieceSet === setKey;
+                        return (
+                            <button
+                                key={setKey}
+                                type="button"
+                                aria-pressed={isActive}
+                                onClick={() => changePieceSet(setKey)}
+                                className={cardClass(isActive)}
+                            >
+                                <div className="flex items-start justify-between gap-3 w-full">
+                                    <div>
+                                        <span className="block font-bold text-foreground text-lg">{info.name}</span>
+                                        <span className="block text-xs text-muted-foreground mt-0.5">{info.description}</span>
+                                    </div>
+                                    {isActive && <ActivePill />}
+                                </div>
+                                <div
+                                    aria-hidden="true"
+                                    className="grid grid-cols-6 w-full rounded-lg overflow-hidden border border-border"
+                                >
+                                    {PREVIEW_PIECES.map((code, idx) => (
+                                        <div
+                                            key={code}
+                                            className="aspect-square flex items-center justify-center"
+                                            style={{ backgroundColor: idx % 2 === 0 ? boardTheme.light : boardTheme.dark }}
+                                        >
+                                            {renderPieceSvg(setKey, code, 40)}
+                                        </div>
+                                    ))}
+                                </div>
+                            </button>
+                        );
+                    })}
+                </div>
+            </section>
 
-                    return (
-                        <button
-                            key={themeKey}
-                            type="button"
-                            onClick={() => changeTheme(themeKey)}
-                            className={`
-                                rounded-2xl border-2 p-5 sm:p-6 text-left transition-all
-                                hover:border-white/30 hover:shadow-xl
-                                ${isActive
-                                    ? 'border-accent bg-accent/10 shadow-lg shadow-accent/10'
-                                    : 'border-white/10 bg-secondary/80 backdrop-blur-xl'
-                                }
-                            `}
-                        >
-                            <div className="flex items-center justify-between gap-3 mb-4">
-                                <h3 className="font-semibold text-text-primary text-lg">{themeInfo.name}</h3>
-                                {isActive && (
-                                    <span className="flex items-center gap-1.5 text-accent text-sm font-medium">
-                                        <i className="fa-solid fa-check" /> Active
-                                    </span>
-                                )}
-                            </div>
-                            {}
-                            <div className="flex flex-wrap gap-2">
-                                {colors.slice(0, 8).map((color, idx) => (
-                                    <div
-                                        key={idx}
-                                        className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-white/20 shrink-0 shadow-inner"
-                                        style={{ backgroundColor: color }}
-                                        title={color}
-                                    />
-                                ))}
-                            </div>
-                            {!isActive && (
-                                <span className="mt-4 inline-block text-sm text-text-secondary opacity-80">Click to apply</span>
-                            )}
-                        </button>
-                    );
-                })}
-            </div>
+            <section className="space-y-4">
+                <h2 className="text-lg font-bold text-foreground">Board themes</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {themes.map((themeKey) => {
+                        const themeInfo = themeConfig[themeKey];
+                        const isActive = currentTheme === themeKey;
+                        const board = themeInfo.board || { light: '#E6ECE8', dark: '#547A67' };
+
+                        return (
+                            <button
+                                key={themeKey}
+                                type="button"
+                                aria-pressed={isActive}
+                                onClick={() => changeTheme(themeKey)}
+                                className={cardClass(isActive)}
+                            >
+                                <div className="flex items-start justify-between gap-3 w-full">
+                                    <div>
+                                        <span className="block font-bold text-foreground text-lg">{themeInfo.name}</span>
+                                        <span className="block text-xs text-muted-foreground mt-0.5">{themeInfo.description}</span>
+                                    </div>
+                                    {isActive && <ActivePill />}
+                                </div>
+
+                                <div
+                                    aria-hidden="true"
+                                    className="grid grid-cols-4 w-full h-14 rounded-lg overflow-hidden border border-border"
+                                >
+                                    {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+                                        const isLightSq = ((Math.floor(i / 4) + (i % 4)) % 2) === 0;
+                                        return (
+                                            <span
+                                                key={i}
+                                                style={{ backgroundColor: isLightSq ? board.light : board.dark }}
+                                            />
+                                        );
+                                    })}
+                                </div>
+                            </button>
+                        );
+                    })}
+                </div>
+            </section>
         </div>
     );
 };

@@ -1,205 +1,229 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
 import { Chess } from 'chess.js';
-import { useAuth } from '../../context/AuthContext';
+import { Play, AlertCircle, Compass, Cpu, Gauge, ArrowRight } from 'lucide-react';
+
+const SAMPLES = [
+    {
+        label: 'Opera Game (1858)',
+        white: 'Paul Morphy',
+        black: 'Duke Karl / Count Isouard',
+        pgn: '1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8#',
+    },
+    {
+        label: "Scholar's Mate",
+        white: 'White',
+        black: 'Black',
+        pgn: '1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7#',
+    },
+];
 
 const Analysis = () => {
     const navigate = useNavigate();
-    const { user } = useAuth();
+    const [tab, setTab] = useState('pgn');
     const [pgn, setPgn] = useState('');
     const [fen, setFen] = useState('');
+    const [depth, setDepth] = useState(12);
     const [error, setError] = useState('');
-    const [analyzing, setAnalyzing] = useState(false);
-    const [activeTab, setActiveTab] = useState('pgn');
 
-    const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-
-    const handleAnalysis = async (type) => {
+    const handleLaunch = (mode) => {
         setError('');
-        setAnalyzing(true);
-
         try {
             const chess = new Chess();
 
-            if (type === 'pgn') {
-                if (!pgn.trim()) throw new Error('Please enter a PGN');
-                try {
-                    chess.loadPgn(pgn);
-                } catch (e) {
-                    throw new Error('Invalid PGN format');
-                }
-            } else {
-                if (!fen.trim()) throw new Error('Please enter a FEN string');
-                try {
-                    chess.load(fen);
-                } catch (e) {
-                    throw new Error('Invalid FEN format');
-                }
-            }
-
-            if (user?.isGuest) {
-                navigate('/analysis', { state: { pgn: type === 'pgn' ? pgn : null, fen: type === 'fen' ? fen : null } });
+            if (mode === 'board') {
+                navigate('/analysis', {
+                    state: { fen: chess.fen(), depth, white_player: { username: 'White' }, black_player: { username: 'Black' } },
+                });
                 return;
             }
 
-            const response = await axios.post(`${API_URL}/api/analysis/create`, {
-                pgn: type === 'pgn' ? pgn : null,
-                fen: type === 'fen' ? fen : null
-            });
-
-            if (response.data.analysisId) {
-                navigate(`/analysis/${response.data.analysisId}`);
-            } else {
-                navigate(`/analysis/local`, { state: { pgn, fen } });
+            if (mode === 'pgn') {
+                if (!pgn.trim()) throw new Error('Enter a PGN game record first.');
+                try {
+                    chess.loadPgn(pgn);
+                } catch {
+                    throw new Error('Could not parse PGN format.');
+                }
+                if (chess.history().length === 0) throw new Error('No playable moves found in PGN.');
+                navigate('/analysis', { state: { pgn, depth } });
+                return;
             }
+
+            if (!fen.trim()) throw new Error('Enter a FEN string first.');
+            try {
+                chess.load(fen);
+            } catch {
+                throw new Error('Could not parse FEN position.');
+            }
+            navigate('/analysis', { state: { fen: chess.fen(), depth } });
         } catch (err) {
-            console.error(err);
-            setError(err.message || 'Analysis could not be started');
-        } finally {
-            setAnalyzing(false);
+            setError(err.message || 'Could not start analysis.');
         }
     };
 
     return (
-        <div className="max-w-[1600px] mx-auto pb-12">
-            <div className="text-center mb-12">
-                <h1 className="text-4xl sm:text-5xl font-black text-text-primary mb-4 tracking-tight">
-                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-accent to-accent/60">Game Analysis</span>
-                </h1>
-                <p className="text-xl text-text-secondary max-w-2xl mx-auto leading-relaxed opacity-80">
-                    Analyze your games, test positions, and improve your chess understanding with our powerful engine.
-                </p>
-            </div>
+        <div className="space-y-6 pb-8 max-w-5xl mx-auto">
+            <header className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                    <h1 className="page-title">Game Analysis</h1>
+                    <p className="text-muted-foreground text-sm mt-1">
+                        Review any PGN, inspect a FEN, or explore lines live with Stockfish 19.
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    onClick={() => handleLaunch('board')}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#272727] hover:bg-[#313131] border border-[#313131] text-sm font-semibold text-foreground transition-colors cursor-pointer"
+                >
+                    <Compass size={16} className="text-[#34B37B]" aria-hidden="true" />
+                    Analysis Board
+                    <ArrowRight size={15} className="text-muted-foreground" aria-hidden="true" />
+                </button>
+            </header>
 
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-8 items-start">
-                <div className="bg-secondary/80 backdrop-blur-xl rounded-3xl border border-white/10 p-8 shadow-2xl">
-                    <div className="flex space-x-2 bg-black/40 p-1.5 rounded-xl mb-8 border border-white/10 w-fit mx-auto sm:mx-0">
-                        <button
-                            type="button"
-                            onClick={() => { setActiveTab('pgn'); setError(''); }}
-                            className={`px-6 py-3 rounded-lg text-sm font-bold transition-all ${activeTab === 'pgn'
-                                ? 'bg-accent text-white shadow-lg shadow-accent/25'
-                                : 'text-text-secondary hover:text-text-primary hover:bg-white/5'
-                                }`}
-                        >
-                            PGN Analysis
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => { setActiveTab('fen'); setError(''); }}
-                            className={`px-6 py-3 rounded-lg text-sm font-bold transition-all ${activeTab === 'fen'
-                                ? 'bg-accent text-white shadow-lg shadow-accent/25'
-                                : 'text-text-secondary hover:text-text-primary hover:bg-white/5'
-                                }`}
-                        >
-                            FEN Analysis
-                        </button>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <section className="lg:col-span-7 bg-[#1F1F1F] border border-[#313131] rounded-2xl p-5 sm:p-6 space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div role="tablist" aria-label="Import format" className="inline-flex p-1 rounded-lg bg-[#181818] border border-[#313131]">
+                            {[
+                                { id: 'pgn', label: 'Import PGN' },
+                                { id: 'fen', label: 'Load FEN' },
+                            ].map((item) => (
+                                <button
+                                    key={item.id}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={tab === item.id}
+                                    onClick={() => {
+                                        setTab(item.id);
+                                        setError('');
+                                    }}
+                                    className={`px-4 py-1.5 rounded-md text-sm font-semibold transition-colors cursor-pointer ${
+                                        tab === item.id
+                                            ? 'bg-[#34B37B] text-[#071710]'
+                                            : 'text-muted-foreground hover:text-foreground'
+                                    }`}
+                                >
+                                    {item.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#181818] border border-[#313131]" aria-label="Engine depth">
+                            {[
+                                { value: 12, label: 'Fast · 12' },
+                                { value: 16, label: 'Deep · 16' },
+                            ].map((opt) => (
+                                <button
+                                    key={opt.value}
+                                    type="button"
+                                    aria-pressed={depth === opt.value}
+                                    onClick={() => setDepth(opt.value)}
+                                    className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                                        depth === opt.value
+                                            ? 'bg-[#272727] text-foreground border border-[#313131]'
+                                            : 'text-muted-foreground hover:text-foreground'
+                                    }`}
+                                >
+                                    {opt.label}
+                                </button>
+                            ))}
+                        </div>
                     </div>
 
-                    <div className="space-y-8">
-                        {activeTab === 'pgn' ? (
-                            <div className="space-y-4">
-                                <label className="block text-sm font-bold text-text-secondary uppercase tracking-wider pl-1">
-                                    PGN Data
+                    {error && (
+                        <div role="alert" className="alert alert-error mb-0">
+                            <AlertCircle size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+                            <span>{error}</span>
+                        </div>
+                    )}
+
+                    {tab === 'pgn' ? (
+                        <div className="space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <label htmlFor="analysis-pgn-input" className="text-sm font-medium text-foreground">
+                                    PGN moves or tags
                                 </label>
-                                <textarea
-                                    value={pgn}
-                                    onChange={(e) => setPgn(e.target.value)}
-                                    placeholder={'[Event "Game"]\n1. e4 e5 2. Nf3 Nc6 3. Bb5...'}
-                                    className="w-full h-80 rounded-2xl bg-black/40 border border-white/10 p-6 text-text-primary placeholder:text-text-secondary/50 focus:border-accent focus:ring-2 focus:ring-accent/20 outline-none transition-all resize-none font-mono text-sm leading-relaxed"
-                                />
-                                <button
-                                    type="button"
-                                    onClick={() => handleAnalysis('pgn')}
-                                    disabled={analyzing || !pgn.trim()}
-                                    className="btn-primary w-full py-5 rounded-2xl font-bold text-lg shadow-xl shadow-accent/20 hover:shadow-accent/40 hover:scale-[1.01] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-3"
-                                >
-                                    {analyzing ? (
-                                        <>
-                                            <i className="fa-solid fa-circle-notch fa-spin" />
-                                            Starting Analysis...
-                                        </>
-                                    ) : (
-                                        <>
-                                            <i className="fa-solid fa-play" />
-                                            Start Analysis
-                                        </>
-                                    )}
-                                </button>
+                                <div className="flex items-center gap-2">
+                                    {SAMPLES.map((s) => (
+                                        <button
+                                            key={s.label}
+                                            type="button"
+                                            onClick={() => {
+                                                setPgn(`[White "${s.white}"]\n[Black "${s.black}"]\n${s.pgn}`);
+                                                setError('');
+                                            }}
+                                            className="text-xs px-2.5 py-1 rounded-md bg-[#272727] hover:bg-[#313131] text-muted-foreground hover:text-foreground border border-[#313131] transition-colors cursor-pointer"
+                                        >
+                                            {s.label}
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
-                        ) : (
-                            <div className="space-y-4">
-                                <label className="block text-sm font-bold text-text-secondary uppercase tracking-wider pl-1">
-                                    FEN String
+                            <textarea
+                                id="analysis-pgn-input"
+                                value={pgn}
+                                onChange={(e) => setPgn(e.target.value)}
+                                placeholder={'[Event "Club Match"]\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6'}
+                                rows={10}
+                                className="input-field font-mono text-sm leading-relaxed resize-y"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => handleLaunch('pgn')}
+                                disabled={!pgn.trim()}
+                                className="btn-primary w-full py-3 text-base"
+                            >
+                                <Play size={17} aria-hidden="true" />
+                                Analyze Game
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="space-y-4">
+                            <div>
+                                <label htmlFor="analysis-fen-input" className="block text-sm font-medium text-foreground mb-2">
+                                    FEN string
                                 </label>
                                 <input
+                                    id="analysis-fen-input"
                                     type="text"
                                     value={fen}
                                     onChange={(e) => setFen(e.target.value)}
                                     placeholder="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
-                                    className="w-full rounded-2xl bg-black/40 border border-white/10 p-6 text-text-primary placeholder:text-text-secondary/50 focus:border-accent focus:ring-2 focus:ring-accent/20 outline-none transition-all font-mono text-sm leading-relaxed"
+                                    className="input-field font-mono text-sm"
                                 />
-                                <p className="text-sm text-text-secondary opacity-80 px-1">
-                                    Forsyth–Edwards Notation describes a single board position.
-                                </p>
-                                <button
-                                    type="button"
-                                    onClick={() => handleAnalysis('fen')}
-                                    disabled={analyzing || !fen.trim()}
-                                    className="bg-accent hover:bg-accent-hover text-white w-full py-5 rounded-2xl font-bold text-lg shadow-xl shadow-accent/20 hover:shadow-accent/40 hover:scale-[1.01] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-3"
-                                >
-                                    {analyzing ? (
-                                        <>
-                                            <i className="fa-solid fa-circle-notch fa-spin" />
-                                            Starting Analysis...
-                                        </>
-                                    ) : (
-                                        <>
-                                            <i className="fa-solid fa-chess-board" />
-                                            Start Analysis
-                                        </>
-                                    )}
-                                </button>
                             </div>
-                        )}
-
-                        {error && (
-                            <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-sm flex items-center gap-3 animate-pulse">
-                                <i className="fa-solid fa-circle-exclamation shrink-0 text-lg" />
-                                <span className="font-medium">{error}</span>
-                            </div>
-                        )}
-                    </div>
-                </div>
-
-                {/* Info / Decoration Side */}
-                <div className="hidden xl:flex flex-col gap-8">
-                    <div className="bg-secondary/40 backdrop-blur-xl rounded-3xl border border-white/10 p-12 relative overflow-hidden min-h-[400px] flex flex-col justify-center text-center group hover:bg-secondary/60 transition-colors duration-500">
-                        <div className="absolute inset-0 bg-gradient-to-br from-accent/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-                        <i className="fa-solid fa-chart-line text-[12rem] text-white/5 absolute -top-10 -right-10 rotate-12 transition-transform duration-700 group-hover:rotate-6 group-hover:scale-110" />
-
-                        <h3 className="text-4xl font-black text-white mb-6 relative z-10 drop-shadow-lg">Deep Insights</h3>
-                        <p className="text-white/70 text-xl leading-relaxed relative z-10 max-w-md mx-auto">
-                            Uncover the hidden truths of your games. Our engine sees 20 moves ahead to find the winning variation you missed.
-                        </p>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-6">
-                        <div className="bg-secondary/60 rounded-3xl p-8 border border-white/5 flex flex-col items-center justify-center text-center gap-4 hover:bg-secondary/80 transition-colors">
-                            <div className="w-16 h-16 rounded-2xl bg-green-500/20 flex items-center justify-center text-green-400 mb-2 shadow-[0_0_20px_rgba(74,222,128,0.2)]">
-                                <i className="fa-solid fa-check text-2xl" />
-                            </div>
-                            <span className="text-xl font-bold text-text-primary">Accuracy</span>
+                            <button
+                                type="button"
+                                onClick={() => handleLaunch('fen')}
+                                disabled={!fen.trim()}
+                                className="btn-primary w-full py-3 text-base"
+                            >
+                                <Play size={17} aria-hidden="true" />
+                                Inspect Position
+                            </button>
                         </div>
-                        <div className="bg-secondary/60 rounded-3xl p-8 border border-white/5 flex flex-col items-center justify-center text-center gap-4 hover:bg-secondary/80 transition-colors">
-                            <div className="w-16 h-16 rounded-2xl bg-blue-500/20 flex items-center justify-center text-blue-400 mb-2 shadow-[0_0_20px_rgba(59,130,246,0.2)]">
-                                <i className="fa-solid fa-bolt text-2xl" />
-                            </div>
-                            <span className="text-xl font-bold text-text-primary">Speed</span>
-                        </div>
-                    </div>
-                </div>
+                    )}
+                </section>
+
+                <aside className="lg:col-span-5 bg-[#1F1F1F] border border-[#313131] rounded-2xl p-5 sm:p-6 space-y-4">
+                    <h2 className="text-base font-bold text-foreground">What you get</h2>
+                    <ul className="space-y-3.5 text-sm text-muted-foreground">
+                        <li className="flex items-start gap-3">
+                            <Cpu size={18} className="text-[#34B37B] shrink-0 mt-0.5" aria-hidden="true" />
+                            <span>
+                                <strong className="text-foreground">Live variation lines:</strong> play any alternative move on the board to see Stockfish&apos;s best reply arrow and continuation.
+                            </span>
+                        </li>
+                        <li className="flex items-start gap-3">
+                            <Gauge size={18} className="text-[#34B37B] shrink-0 mt-0.5" aria-hidden="true" />
+                            <span>
+                                <strong className="text-foreground">Accuracy &amp; key moments:</strong> win-probability graph, White/Black accuracy %, and one-click jump to mistakes and blunders.
+                            </span>
+                        </li>
+                    </ul>
+                </aside>
             </div>
         </div>
     );

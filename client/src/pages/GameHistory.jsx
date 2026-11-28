@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import { api } from '../config/api';
+import { Trophy, Calendar, Copy, Check, LineChart, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 
 const GameHistory = () => {
     const navigate = useNavigate();
@@ -8,14 +9,13 @@ const GameHistory = () => {
     const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(1);
     const [pagination, setPagination] = useState(null);
-
-    const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+    const [copiedGameId, setCopiedGameId] = useState(null);
 
     useEffect(() => {
         const fetchGames = async () => {
             setLoading(true);
             try {
-                const response = await axios.get(`${API_URL}/api/game/history?page=${page}&per_page=10`);
+                const response = await api.get(`/api/game/history?page=${page}&per_page=10`);
                 setGames(response.data.games || []);
                 setPagination(response.data.pagination);
             } catch (error) {
@@ -25,108 +25,118 @@ const GameHistory = () => {
             }
         };
         fetchGames();
-    }, [page, API_URL]);
+    }, [page]);
 
     const copyPGN = async (gameId) => {
         try {
-            const response = await axios.get(`${API_URL}/api/game/${gameId}/pgn`);
+            const response = await api.get(`/api/game/${gameId}/pgn`);
             await navigator.clipboard.writeText(response.data.pgn);
-            alert('PGN copied to clipboard!');
+            setCopiedGameId(gameId);
+            setTimeout(() => setCopiedGameId(null), 2000);
         } catch (error) {
             console.error('Error copying PGN:', error);
-            alert('Failed to copy PGN');
         }
     };
 
-    const cardBase = 'rounded-2xl border border-white/10 bg-secondary/80 backdrop-blur-xl shadow-xl p-6';
-
     if (loading) {
         return (
-            <div className="flex justify-center items-center py-20">
-                <div className="w-12 h-12 border-2 border-accent border-t-transparent rounded-full animate-spin" />
+            <div className="flex justify-center items-center py-24">
+                <Loader2 size={32} className="animate-spin text-primary" aria-label="Loading game history" />
             </div>
         );
     }
 
     return (
-        <div className="space-y-6">
-            <div>
-                <h1 className="text-2xl font-bold text-text-primary">Game history</h1>
-                <p className="text-text-secondary opacity-80 mt-1">View your past games</p>
-            </div>
+        <div className="space-y-8 pb-8">
+            <header className="space-y-1">
+                <h1 className="page-title">Game History</h1>
+                <p className="text-muted-foreground text-sm sm:text-base">
+                    Export PGN records or open any finished match in Stockfish analysis.
+                </p>
+            </header>
 
             {games.length === 0 ? (
-                <div className={`${cardBase} text-center`}>
-                    <p className="text-text-secondary opacity-80">
-                        No games played yet. Create a game to get started.
+                <div className="card text-center py-12 space-y-2">
+                    <p className="font-semibold text-foreground">No games recorded yet</p>
+                    <p className="text-sm text-muted-foreground">
+                        Finished online and saved AI matches will appear here.
                     </p>
                 </div>
             ) : (
                 <>
-                    <div className="grid gap-4">
-                        {games.map((game) => (
-                            <div key={game.id} className={`${cardBase} hover:border-white/20 transition-colors`}>
-                                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                                    <div>
-                                        <h3 className="text-lg font-semibold text-text-primary mb-1">
-                                            {game.white_player_username} <span className="text-text-secondary font-normal">vs</span> {game.black_player_username}
-                                        </h3>
-                                        <div className="text-sm text-text-secondary opacity-80 space-y-1">
-                                            <div className="flex items-center gap-2">
-                                                <i className="fa-solid fa-trophy text-accent/80" />
-                                                Result: <span className="font-medium text-text-primary capitalize">{game.result?.replace('_', ' ')}</span>
-                                            </div>
-                                            <div className="flex items-center gap-2">
-                                                <i className="fa-regular fa-calendar" />
+                    <div className="space-y-3">
+                        {games.map((game) => {
+                            const isCopied = copiedGameId === game.id;
+                            return (
+                                <article
+                                    key={game.id}
+                                    className="card p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-primary/40 transition-colors"
+                                >
+                                    <div className="space-y-1.5 min-w-0">
+                                        <h2 className="text-base sm:text-lg font-bold text-foreground truncate">
+                                            {game.white_player_username}{' '}
+                                            <span className="text-muted-foreground font-normal">vs</span>{' '}
+                                            {game.black_player_username}
+                                        </h2>
+                                        <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm text-muted-foreground">
+                                            <span className="inline-flex items-center gap-1.5">
+                                                <Trophy size={14} className="text-primary" aria-hidden="true" />
+                                                <span className="capitalize font-medium text-foreground">
+                                                    {game.result?.replace('_', ' ') || 'Completed'}
+                                                </span>
+                                            </span>
+                                            <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+                                                <Calendar size={14} aria-hidden="true" />
                                                 {new Date(game.created_at).toLocaleDateString()}
-                                            </div>
+                                            </span>
                                         </div>
                                     </div>
-                                    <div className="flex gap-3 w-full md:w-auto">
+
+                                    <div className="flex gap-2.5 w-full md:w-auto shrink-0">
                                         <button
                                             type="button"
                                             onClick={() => copyPGN(game.id)}
-                                            className="btn-secondary flex-1 md:flex-none flex items-center justify-center gap-2"
+                                            className="btn-outline flex-1 md:flex-none"
                                         >
-                                            <i className="fa-solid fa-copy" />
-                                            Copy PGN
+                                            {isCopied ? <Check size={16} className="text-primary" aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+                                            <span>{isCopied ? 'Copied PGN' : 'Copy PGN'}</span>
                                         </button>
                                         <button
                                             type="button"
                                             onClick={() => navigate(`/game/${game.id}/analysis`)}
-                                            className="btn-primary flex-1 md:flex-none flex items-center justify-center gap-2"
+                                            className="btn-primary flex-1 md:flex-none"
                                         >
-                                            <i className="fa-solid fa-chart-line" />
-                                            Analyze
+                                            <LineChart size={16} aria-hidden="true" />
+                                            <span>Analyze</span>
                                         </button>
                                     </div>
-                                </div>
-                            </div>
-                        ))}
+                                </article>
+                            );
+                        })}
                     </div>
 
                     {pagination && pagination.pages > 1 && (
-                        <div className="flex justify-center items-center gap-4 mt-8">
+                        <div className="flex justify-center items-center gap-4 pt-2">
                             <button
                                 type="button"
                                 onClick={() => setPage((p) => p - 1)}
                                 disabled={!pagination.has_prev}
-                                className="btn-secondary disabled:opacity-50"
+                                className="btn-outline"
                             >
-                                <i className="fa-solid fa-chevron-left mr-1" />
+                                <ChevronLeft size={16} aria-hidden="true" />
                                 Previous
                             </button>
-                            <span className="text-text-secondary text-sm opacity-80">
-                                Page <span className="font-semibold text-text-primary">{pagination.page}</span> of {pagination.pages}
+                            <span className="text-muted-foreground text-sm font-mono tabular-nums">
+                                Page <strong className="text-foreground">{pagination.page}</strong> of {pagination.pages}
                             </span>
                             <button
                                 type="button"
                                 onClick={() => setPage((p) => p + 1)}
                                 disabled={!pagination.has_next}
-                                className="btn-secondary disabled:opacity-50"
+                                className="btn-outline"
                             >
                                 Next
-                                <i className="fa-solid fa-chevron-right ml-1" />
+                                <ChevronRight size={16} aria-hidden="true" />
                             </button>
                         </div>
                     )}

@@ -1,19 +1,24 @@
 const express = require('express');
 const router = express.Router();
+const mongoose = require('mongoose');
 const auth = require('../middleware/auth');
 const Notification = require('../models/Notification');
-const Game = require('../models/Game');
+const { joinWaitingGame } = require('./game');
 
 router.get('/', auth, async (req, res) => {
     try {
-        const notifications = await Notification.find({ user: req.userId })
-            .sort({ created_at: -1 })
-            .limit(50);
-
-        const unread_count = await Notification.countDocuments({
-            user: req.userId,
-            is_read: false
-        });
+        const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        const [notifications, unread_count] = await Promise.all([
+            Notification.find({ user: req.userId, created_at: { $gte: since } })
+                .sort({ created_at: -1 })
+                .limit(50)
+                .lean(),
+            Notification.countDocuments({
+                user: req.userId,
+                is_read: false,
+                created_at: { $gte: since }
+            })
+        ]);
 
         res.json({
             notifications,
@@ -26,60 +31,56 @@ router.get('/', auth, async (req, res) => {
     }
 });
 
-router.post('/:id/read', auth, async (req, res) => {
-    try {
-        const notification = await Notification.findById(req.params.id);
-
-        if (!notification) {
-            return res.status(404).json({ error: 'Notification not found' });
-        }
-
-        if (notification.user.toString() !== req.userId.toString()) {
-            return res.status(403).json({ error: 'Unauthorized' });
-        }
-
-        notification.is_read = true;
-        await notification.save();
-
-        res.json({ success: true });
-
-    } catch (error) {
-        console.error('Mark read error:', error);
-        res.status(500).json({ error: 'Server error' });
-    }
-});
-
 router.post('/read-all', auth, async (req, res) => {
     try {
         await Notification.updateMany(
             { user: req.userId, is_read: false },
             { is_read: true }
         );
-
         res.json({ success: true });
-
     } catch (error) {
         console.error('Mark all read error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });
 
-router.delete('/:id', auth, async (req, res) => {
+router.post('/:id/read', auth, async (req, res) => {
     try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+            return res.status(400).json({ error: 'Invalid notification ID' });
+        }
         const notification = await Notification.findById(req.params.id);
-
         if (!notification) {
             return res.status(404).json({ error: 'Notification not found' });
         }
+        if (notification.user.toString() !== req.userId.toString()) {
+            return res.status(403).json({ error: 'Unauthorized' });
+        }
 
+        notification.is_read = true;
+        await notification.save();
+        res.json({ success: true });
+    } catch (error) {
+        console.error('Mark read error:', error);
+        res.status(500).json({ error: 'Server error' });
+    }
+});
+
+router.delete('/:id', auth, async (req, res) => {
+    try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+            return res.status(400).json({ error: 'Invalid notification ID' });
+        }
+        const notification = await Notification.findById(req.params.id);
+        if (!notification) {
+            return res.status(404).json({ error: 'Notification not found' });
+        }
         if (notification.user.toString() !== req.userId.toString()) {
             return res.status(403).json({ error: 'Unauthorized' });
         }
 
         await notification.deleteOne();
-
         res.json({ success: true });
-
     } catch (error) {
         console.error('Delete notification error:', error);
         res.status(500).json({ error: 'Server error' });
@@ -111,24 +112,9 @@ router.post('/:id/accept-game', auth, async (req, res) => {
             return res.status(400).json({ error: 'Room ID not found' });
         }
 
-        const game = await Game.findOne({ room_id });
-
-        if (!game) {
-            return res.status(404).json({ error: 'Game not found' });
-        }
-
-        if (game.status === 'waiting' && !game.black_player) {
-            game.black_player = req.userId;
-            game.status = 'active';
-            await game.save();
-
-            const io = req.app.get('io');
-            io.to(room_id).emit('game_start', {
-                white_time: game.white_time,
-                black_time: game.black_time,
-                fen: game.fen,
-                message: 'Game started!'
-            });
+        const joinResult = await joinWaitingGame(room_id, req.userId, req.app.get('io'));
+        if (joinResult.status >= 400) {
+            return res.status(joinResult.status).json(joinResult.body);
         }
 
         notification.is_read = true;
@@ -137,7 +123,8 @@ router.post('/:id/accept-game', auth, async (req, res) => {
         res.json({
             success: true,
             room_id,
-            url: `/game/${room_id}`
+            url: `/game/${room_id}`,
+            your_color: joinResult.body.your_color
         });
 
     } catch (error) {
