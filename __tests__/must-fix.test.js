@@ -1837,10 +1837,12 @@ describe('CyChess Must-Fix Server Verification', () => {
         expect(notifDoc.deleteOne).toHaveBeenCalledTimes(1);
     });
 
-    test('emailService sends verification emails via Brevo or Resend HTTPS APIs when configured', async () => {
+    test('emailService sends verification emails via webhook, Brevo, or Resend HTTPS APIs when configured', async () => {
         const emailService = require('../utils/emailService');
         const origFetch = global.fetch;
         const origEnv = {
+            MAIL_WEBHOOK_URL: process.env.MAIL_WEBHOOK_URL,
+            MAIL_WEBHOOK_SECRET: process.env.MAIL_WEBHOOK_SECRET,
             BREVO_API_KEY: process.env.BREVO_API_KEY,
             RESEND_API_KEY: process.env.RESEND_API_KEY,
             MAIL_USERNAME: process.env.MAIL_USERNAME,
@@ -1850,26 +1852,52 @@ describe('CyChess Must-Fix Server Verification', () => {
         try {
             delete process.env.MAIL_FROM;
             delete process.env.RESEND_API_KEY;
+            process.env.MAIL_WEBHOOK_URL = 'https://script.google.com/macros/s/test/exec';
+            process.env.MAIL_WEBHOOK_SECRET = 'wh-secret';
             process.env.BREVO_API_KEY = 'brevo-test-key';
             process.env.MAIL_USERNAME = 'sender@example.com';
 
             const fetchMock = jest.fn()
+                .mockResolvedValueOnce({ ok: true, status: 200, text: async () => '{"ok":true}' })
+                .mockResolvedValueOnce({ ok: true, status: 200, text: async () => '{"ok":false}' })
                 .mockResolvedValueOnce({ ok: true, status: 201, text: async () => '{"messageId":"1"}' })
                 .mockResolvedValueOnce({ ok: false, status: 401, text: async () => '{"message":"unauthorized"}' })
                 .mockResolvedValueOnce({ ok: true, status: 200, text: async () => '{"id":"re_1"}' });
             global.fetch = fetchMock;
 
+            // Webhook takes priority over Brevo/Resend
+            const webhookOk = await emailService.sendVerificationEmail('u@example.com', 'Omar', '999111');
+            expect(webhookOk).toBe(true);
+            expect(fetchMock).toHaveBeenNthCalledWith(
+                1,
+                'https://script.google.com/macros/s/test/exec',
+                expect.objectContaining({
+                    method: 'POST',
+                    redirect: 'follow'
+                })
+            );
+            const webhookBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+            expect(webhookBody.secret).toBe('wh-secret');
+            expect(webhookBody.to).toBe('u@example.com');
+            expect(webhookBody.html).toContain('999111');
+
+            const webhookReject = await emailService.sendVerificationEmail('u@example.com', 'Omar', '999111');
+            expect(webhookReject).toBe(false);
+
+            delete process.env.MAIL_WEBHOOK_URL;
+            delete process.env.MAIL_WEBHOOK_SECRET;
+
             const brevoOk = await emailService.sendVerificationEmail('u@example.com', '<Bob>', '123456');
             expect(brevoOk).toBe(true);
             expect(fetchMock).toHaveBeenNthCalledWith(
-                1,
+                3,
                 'https://api.brevo.com/v3/smtp/email',
                 expect.objectContaining({
                     method: 'POST',
                     headers: expect.objectContaining({ 'api-key': 'brevo-test-key' })
                 })
             );
-            const brevoBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+            const brevoBody = JSON.parse(fetchMock.mock.calls[2][1].body);
             expect(brevoBody.sender).toEqual({ name: 'CyChess', email: 'sender@example.com' });
             expect(brevoBody.to).toEqual([{ email: 'u@example.com' }]);
             expect(brevoBody.htmlContent).toContain('&lt;Bob&gt;');
@@ -1883,7 +1911,7 @@ describe('CyChess Must-Fix Server Verification', () => {
             const resendOk = await emailService.sendVerificationEmail('u@example.com', 'Alice', '654321');
             expect(resendOk).toBe(true);
             expect(fetchMock).toHaveBeenNthCalledWith(
-                3,
+                5,
                 'https://api.resend.com/emails',
                 expect.objectContaining({
                     method: 'POST',
