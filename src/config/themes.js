@@ -1,70 +1,36 @@
-
 export const THEMES = {
     neon: {
-        name: 'Light Green',
-        colors: ["#020617", "#1e293b", "#aff33e", "#f8fafc", "#94a3b8"]
+        name: 'Tournament Baize',
+        description: 'Crisp sage white paired with deep tournament emerald squares.',
+        board: { light: '#E6ECE8', dark: '#547A67' }
     },
-    blue: {
-        name: 'VTRON',
-        colors: ["#000000", "#0f0f0f", "#2b65ff", "#ffffff", "#d9d9d9"]
-    },
-    discord: {
-        name: 'Discord Theme',
-        colors: ["#323339", "#393a41", "#5865f2", "#ffffff", "#a4a5ab"]
+    ivory: {
+        name: 'Club Slate',
+        description: 'High-clarity light grey squares with muted slate greens.',
+        board: { light: '#EAECEF', dark: '#6F8778' }
     },
     amber: {
-        name: 'stella',
-        colors: ["#120e08", "#1d160c", "#ffc16b", "#fff4e5", "#b8a994"]
+        name: 'Walnut & Brass',
+        description: 'Warm maple squares paired with classic walnut wood.',
+        board: { light: '#E8D8BE', dark: '#8C6239' }
+    },
+    blue: {
+        name: 'Cobalt Study',
+        description: 'Cool ice-blue squares with deep cobalt tournament tones.',
+        board: { light: '#DCE4F2', dark: '#4A658A' }
     },
     teal: {
-        name: 'Cigarette Butt',
-        colors: ["#0e1312", "#151b1a", "#6ea8a3", "#e9ecec", "#93a5a4"]
+        name: 'Nordic Pine',
+        description: 'Soft sea-glass light squares with mineral teal darks.',
+        board: { light: '#DCE8E6', dark: '#4F7B78' }
     },
-    cyberpunk: {
-        name: 'Cyberpunk',
-        colors: ["#120d1e", "#0c0128", "#00ff90", "#ff00af", "#e5e5e5"]
+    discord: {
+        name: 'Studio Graphite',
+        description: 'Neutral chalk squares with balanced graphite contrast.',
+        board: { light: '#E2E4E8', dark: '#666D77' }
     }
 };
 
-
-export const LEGACY_THEME_MAPPING = {
-    'deep-navy': 'DeepAtlantic',
-    'black-gold': 'GoldenNight',
-    'grey-beige': 'AshToOnyx',
-    'purple-silver': 'MysticPurple',
-    'crimson-shadow': 'volcanicAsh',
-    'emerald-city': 'ForestWhisper',
-    'royal-blue': 'DeepAtlantic',
-    'sunset-horizon': 'desertOasis',
-    'neon-nights': 'cryingObsidian',
-    'ocean-breeze': 'BlueHorizon',
-    'amber-glow': 'Sandalwood',
-    'lavender-dreams': 'MysticPurple',
-    'midnight-forest': 'shadowTimber',
-    'cherry-blossom': 'RosyChill',
-    'arctic-frost': 'BlueHorizon',
-    'olive': 'ForestWhisper',
-    'fiery': 'PassionFruit',
-    'lavender': 'MysticPurple',
-    'golden': 'GoldenNight',
-    'neutral': 'AshToOnyx',
-    'autumn': 'Sandalwood',
-    'sunset': 'darkFantasy',
-    'midnight': 'DeepAtlantic',
-    'sea': 'BlueHorizon',
-    'steel': 'AshToOnyx',
-    'berry': 'PassionFruit',
-    'rustic': 'Sandalwood',
-    'fieryRed': 'PassionFruit',
-    'oceanBlue': 'BlueHorizon',
-    'beach': 'BlueHorizon'
-};
-
-
 export const getThemeKeys = () => Object.keys(THEMES);
 
-export const getTheme = (key) => THEMES[key];
-
-export const migrateLegacyTheme = (oldKey) => {
-    return 'neon';
-};
+export const migrateLegacyTheme = () => 'neon';

@@ -1,0 +1,16 @@
+<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+  <rect width="100" height="100" fill="#241D18"/>
+  <!-- Golden blonde shoulder waves -->
+  <path d="M18 92 C16 62, 22 13, 50 13 C78 13, 84 62, 82 92 Z" fill="#D49B35"/>
+  <path d="M14 100 C17 79, 32 73, 50 73 C68 73, 83 79, 86 100 Z" fill="#1E293B"/>
+  <rect x="43" y="61" width="14" height="14" rx="5" fill="#E6C3A4"/>
+  <path d="M27 46 C27 25, 73 25, 73 46 C73 64, 63 74, 50 74 C37 74, 27 64, 27 46 Z" fill="#FAE0CA"/>
+  <path d="M25 43 C27 23, 39 16, 51 16 C65 16, 74 25, 75 43 C66 30, 56 25, 45 25 C36 26, 29 31, 25 43 Z" fill="#EAB34B"/>
+  <path d="M32 41 Q38 38.5 44 40.5 M56 40.5 Q62 38.5 68 41" fill="none" stroke="#9E7022" stroke-width="1.9" stroke-linecap="round"/>
+  <circle cx="38.5" cy="47.5" r="3.1" fill="#2563EB"/>
+  <circle cx="61.5" cy="47.5" r="3.1" fill="#2563EB"/>
+  <circle cx="39.5" cy="46.3" r="1" fill="#FFFFFF"/>
+  <circle cx="62.5" cy="46.3" r="1" fill="#FFFFFF"/>
+  <path d="M50 48 L49.2 55 L51 55.5" fill="none" stroke="#CF9D7A" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M43 63 Q50 67 57 63" fill="none" stroke="#D16B74" stroke-width="2" stroke-linecap="round"/>
+</svg>

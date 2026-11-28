@@ -1,17 +1,29 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import axios from 'axios';
+import { useNotifications } from '../context/NotificationContext';
+import GenderAvatarPicker from '../components/GenderAvatarPicker';
+import { api } from '../config/api';
+import { isAvatarForGender } from '../config/avatars';
+import { AlertCircle, CheckCircle2, AlertTriangle } from 'lucide-react';
 
 const Settings = () => {
-    const { user, login } = useAuth();
+    const { user, updateUser, logout } = useAuth();
     const navigate = useNavigate();
-    const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-
-
+    const { fetchNotifications } = useNotifications();
     const [username, setUsername] = useState(user?.username || '');
+    const [gender, setGender] = useState(user?.gender || '');
+    const [avatar, setAvatar] = useState(user?.avatar || '');
     const [loading, setLoading] = useState(false);
     const [msg, setMsg] = useState({ type: '', content: '' });
+
+    useEffect(() => {
+        if (user) {
+            setUsername(user.username || '');
+            setGender(user.gender || '');
+            setAvatar(user.avatar || '');
+        }
+    }, [user]);
 
     const handleUpdateProfile = async (e) => {
         e.preventDefault();
@@ -20,8 +32,19 @@ const Settings = () => {
         setMsg({ type: '', content: '' });
 
         try {
-            const res = await axios.put(`${API_URL}/api/auth/update-profile`, { username });
-            setMsg({ type: 'success', content: 'Profile updated. Please re-login to see changes completely.' });
+            const payload = { username };
+            if (gender) {
+                payload.gender = gender;
+                if (isAvatarForGender(avatar, gender)) {
+                    payload.avatar = avatar;
+                }
+            }
+            const res = await api.put('/api/auth/update-profile', payload);
+            if (res.data?.user) {
+                updateUser(res.data.user);
+            }
+            await fetchNotifications();
+            setMsg({ type: 'success', content: 'Profile updated successfully.' });
         } catch (error) {
             setMsg({ type: 'error', content: error.response?.data?.error || 'Update failed' });
         } finally {
@@ -31,55 +54,59 @@ const Settings = () => {
 
     const handleDeleteAccount = async () => {
         if (user?.isGuest) return;
-        if (!confirm('Are you SURE? This action cannot be undone. All your data will be lost forever.')) return;
+        if (!window.confirm('Delete your account permanently? All games and ratings will be removed.')) return;
 
         setLoading(true);
         try {
-            await axios.delete(`${API_URL}/api/auth/delete-account`);
-            window.location.href = '/login';
-        } catch (error) {
+            await api.delete('/api/auth/delete-account');
+            logout();
+            navigate('/login', { replace: true });
+        } catch {
             setMsg({ type: 'error', content: 'Delete failed' });
             setLoading(false);
         }
     };
 
     return (
-        <div className="container">
-            <h1 className="page-title">User Settings</h1>
+        <div className="max-w-2xl mx-auto space-y-6 pb-8">
+            <header className="space-y-1">
+                <h1 className="page-title">Settings</h1>
+                <p className="text-muted-foreground text-sm sm:text-base">
+                    Manage your account identity, blocked players, and account deletion.
+                </p>
+            </header>
 
-            <div className="card" style={{ maxWidth: '600px', margin: '0 auto' }}>
+            {msg.content && (
+                <div role="status" className={`alert ${msg.type === 'error' ? 'alert-error' : 'alert-success'} mb-0`}>
+                    {msg.type === 'error' ? (
+                        <AlertCircle size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+                    ) : (
+                        <CheckCircle2 size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
+                    )}
+                    <span>{msg.content}</span>
+                </div>
+            )}
 
-                {msg.content && (
-                    <div style={{
-                        padding: '10px',
-                        marginBottom: '20px',
-                        borderRadius: '4px',
-                        backgroundColor: msg.type === 'error' ? '#fee2e2' : '#dcfce7',
-                        color: msg.type === 'error' ? '#7f1d1d' : '#14532d'
-                    }}>
-                        {msg.content}
-                    </div>
-                )}
+            <section className="card space-y-5">
+                <h2 className="text-lg font-bold text-foreground">Account</h2>
 
-                <div className="form-group">
-                    <label>Email</label>
+                <div className="form-group mb-0">
+                    <label htmlFor="settings-email">Email</label>
                     <input
+                        id="settings-email"
                         type="email"
                         value={user?.email || ''}
                         disabled
-                        style={{ backgroundColor: 'var(--bg-tertiary)', cursor: 'not-allowed' }}
+                        className="opacity-65 cursor-not-allowed"
                     />
-                    <small style={{ color: 'var(--text-secondary)' }}>
-                        Email cannot be changed
-                    </small>
+                    <small>Email addresses cannot be changed.</small>
                 </div>
 
-                <hr style={{ borderColor: 'var(--bg-tertiary)', margin: 'var(--spacing-lg) 0' }} />
-
-                <form onSubmit={handleUpdateProfile}>
-                    <div className="form-group">
-                        <label>Username</label>
+                <form onSubmit={handleUpdateProfile} className="space-y-4 pt-3 border-t border-border">
+                    <div className="form-group mb-0">
+                        <label htmlFor="settings-username">Username</label>
                         <input
+                            id="settings-username"
                             type="text"
                             value={username}
                             onChange={(e) => setUsername(e.target.value)}
@@ -87,57 +114,68 @@ const Settings = () => {
                             maxLength={20}
                             disabled={user?.isGuest}
                         />
-                        <small style={{ color: 'var(--text-secondary)' }}>
-                            Changing username will change your discriminator (hash)
-                        </small>
+                        <small>Updating your username assigns a new discriminator tag.</small>
                     </div>
 
-                    <button
-                        className="btn-primary w-full"
-                        type="submit"
+                    <GenderAvatarPicker
+                        gender={gender}
+                        onGenderChange={setGender}
+                        avatar={avatar}
+                        onAvatarChange={setAvatar}
                         disabled={loading || user?.isGuest}
-                        style={user?.isGuest ? { opacity: 0.5, cursor: 'not-allowed' } : {}}
+                    />
+
+                    <button
+                        type="submit"
+                        className="btn-primary w-full sm:w-auto"
+                        disabled={loading || user?.isGuest}
                     >
-                        {loading ? 'Saving...' : 'Save Changes'}
+                        {loading ? 'Saving…' : 'Save changes'}
                     </button>
+
                     {user?.isGuest && (
-                        <p style={{ color: '#eab308', marginTop: '10px', fontSize: '0.9rem', textAlign: 'center' }}>
-                            <i className="fa-solid fa-triangle-exclamation" style={{ marginRight: '5px' }}></i>
-                            Settings cannot be saved in Explore Mode
+                        <p className="text-xs text-[var(--warning)] flex items-center gap-1.5">
+                            <AlertTriangle size={14} aria-hidden="true" />
+                            Settings cannot be saved in Guest mode.
                         </p>
                     )}
                 </form>
+            </section>
 
-                <hr style={{ borderColor: 'var(--bg-tertiary)', margin: 'var(--spacing-lg) 0' }} />
+            <BlockedUsersList setMsg={setMsg} isGuest={user?.isGuest} />
 
-            </div>
-
-            <hr style={{ borderColor: 'var(--bg-tertiary)', margin: 'var(--spacing-lg) 0' }} />
-
-            <BlockedUsersList API_URL={API_URL} setMsg={setMsg} isGuest={user?.isGuest} />
-
-            <div style={{ marginTop: 'var(--spacing-xl)' }}>
-                <h3 style={{ color: '#ef4444' }}>Danger Zone</h3>
-                <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '10px' }}>
-                    Once you delete your account, there is no going back. Please be certain.
+            <section className="card border-[color-mix(in_srgb,var(--destructive)_35%,transparent)] space-y-3">
+                <h2 className="text-lg font-bold text-[var(--destructive)]">Delete account</h2>
+                <p className="text-sm text-muted-foreground">
+                    Permanently deletes your profile, ratings, and saved data. This cannot be undone.
                 </p>
                 <button
-                    className="btn-primary"
-                    style={{ backgroundColor: '#ef4444', borderColor: '#ef4444', ...(user?.isGuest ? { opacity: 0.5, cursor: 'not-allowed' } : {}) }}
+                    type="button"
+                    className="btn-danger"
                     onClick={handleDeleteAccount}
                     disabled={loading || user?.isGuest}
                 >
-                    Delete Account
+                    Delete account
                 </button>
-            </div>
-
+            </section>
         </div>
     );
 };
 
-const BlockedUsersList = ({ API_URL, setMsg, isGuest }) => {
+const BlockedUsersList = ({ setMsg, isGuest }) => {
     const [blocked, setBlocked] = useState([]);
     const [loading, setLoading] = useState(true);
+
+    const fetchBlocked = async () => {
+        try {
+            const res = await api.get('/api/friends/blocked');
+            setBlocked(res.data.blocked || []);
+        } catch (error) {
+            console.error(error);
+        } finally {
+            setLoading(false);
+        }
+    };
 
     useEffect(() => {
         if (!isGuest) {
@@ -147,52 +185,44 @@ const BlockedUsersList = ({ API_URL, setMsg, isGuest }) => {
         }
     }, [isGuest]);
 
-    const fetchBlocked = async () => {
-        try {
-            const res = await axios.get(`${API_URL}/api/friends/blocked`);
-            setBlocked(res.data.blocked || []);
-        } catch (error) {
-            console.error(error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
     const handleUnblock = async (id) => {
         if (isGuest) return;
         try {
-            await axios.post(`${API_URL}/api/friends/unblock/${id}`);
-            setMsg({ type: 'success', content: 'User unblocked' });
+            await api.post(`/api/friends/unblock/${id}`);
+            setMsg({ type: 'success', content: 'User unblocked.' });
             fetchBlocked();
-        } catch (error) {
-            setMsg({ type: 'error', content: 'Failed to unblock' });
+        } catch {
+            setMsg({ type: 'error', content: 'Failed to unblock user.' });
         }
     };
 
-    if (loading) return <div>Loading blocked users...</div>;
-    if (isGuest) return (
-        <div style={{ marginTop: 'var(--spacing-lg)' }}>
-            <h3>Blocked Users</h3>
-            <p style={{ color: 'var(--text-secondary)' }}>Blocked users list is not available in Explore Mode.</p>
-        </div>
-    );
-
     return (
-        <div style={{ marginTop: 'var(--spacing-lg)' }}>
-            <h3>Blocked Users</h3>
-            {blocked.length === 0 ? <p style={{ color: 'var(--text-secondary)' }}>No blocked users</p> : (
-                <ul className="list-group">
-                    {blocked.map(user => (
-                        <li key={user._id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                            <span>{user.username}</span>
-                            <button className="btn-secondary btn-sm" onClick={() => handleUnblock(user._id)}>Unblock</button>
+        <section className="card space-y-3">
+            <h2 className="text-lg font-bold text-foreground">Blocked users</h2>
+            {loading ? (
+                <p className="text-sm text-muted-foreground">Loading blocked users…</p>
+            ) : isGuest ? (
+                <p className="text-sm text-muted-foreground">Blocked users list is unavailable in Guest mode.</p>
+            ) : blocked.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No blocked users.</p>
+            ) : (
+                <ul className="divide-y divide-border">
+                    {blocked.map((blockedUser) => (
+                        <li key={blockedUser._id} className="py-2.5 flex items-center justify-between gap-3">
+                            <span className="text-sm font-medium text-foreground">{blockedUser.username}</span>
+                            <button
+                                type="button"
+                                className="btn-outline min-h-[34px] px-3 py-1 text-xs"
+                                onClick={() => handleUnblock(blockedUser._id)}
+                            >
+                                Unblock
+                            </button>
                         </li>
                     ))}
                 </ul>
             )}
-        </div>
+        </section>
     );
 };
 
 export default Settings;
-

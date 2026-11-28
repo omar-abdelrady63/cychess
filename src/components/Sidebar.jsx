@@ -2,10 +2,35 @@ import { useState, useRef, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
+import { profilePath } from '../config/api';
+import { ChessMark } from './PhosphorIcons';
+import NotificationList from './NotificationList';
+import {
+    Swords,
+    Bot,
+    Trophy,
+    LineChart,
+    History,
+    Users,
+    Palette,
+    BookOpen,
+    Settings,
+    Bell,
+    LogOut,
+    ChevronRight
+} from 'lucide-react';
 
 const Sidebar = () => {
     const { user, logout } = useAuth();
-    const { notifications, unreadCount, acceptGameInvite, fetchNotifications } = useNotifications();
+    const {
+        notifications,
+        unreadCount,
+        acceptGameInvite,
+        fetchNotifications,
+        markAsRead,
+        markAllAsRead,
+        deleteNotification,
+    } = useNotifications();
     const location = useLocation();
     const navigate = useNavigate();
     const [notifOpen, setNotifOpen] = useState(false);
@@ -13,10 +38,19 @@ const Sidebar = () => {
 
     useEffect(() => {
         const handleClickOutside = (e) => {
-            if (notifRef.current && !notifRef.current.contains(e.target)) setNotifOpen(false);
+            if (notifRef.current && !notifRef.current.contains(e.target)) {
+                setNotifOpen(false);
+            }
+        };
+        const handleKeyDown = (e) => {
+            if (e.key === 'Escape') setNotifOpen(false);
         };
         document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
+        document.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+            document.removeEventListener('keydown', handleKeyDown);
+        };
     }, []);
 
     const isActive = (path) => location.pathname === path;
@@ -26,191 +60,170 @@ const Sidebar = () => {
         navigate('/login');
     };
 
-    const menuItems = [
-        { path: '/dashboard', icon: 'fa-chess-board', label: 'Play' },
-        { path: '/dashboard/tournaments', icon: 'fa-trophy', label: 'Tournaments' },
-        { path: '/dashboard/friends', icon: 'fa-user-group', label: 'Friends' },
-        { path: '/dashboard/analysis', icon: 'fa-chart-line', label: 'Analysis' },
-        { path: '/dashboard/history', icon: 'fa-clock-rotate-left', label: 'History' },
-        { path: '/themes', icon: 'fa-palette', label: 'Themes' },
-        { path: '/settings', icon: 'fa-gear', label: 'Settings' },
+    const playItems = [
+        { path: '/dashboard', icon: Swords, label: 'Play Online' },
+        { path: '/play-ai', icon: Bot, label: 'Play vs AI' },
+        { path: '/dashboard/tournaments', icon: Trophy, label: 'Tournaments' }
     ];
 
+    const libraryItems = [
+        { path: '/dashboard/analysis', icon: LineChart, label: 'Analysis' },
+        { path: '/dashboard/history', icon: History, label: 'History' },
+        { path: '/dashboard/friends', icon: Users, label: 'Friends' }
+    ];
+
+    const prefItems = [
+        { path: '/themes', icon: Palette, label: 'Themes' },
+        { path: '/docs', icon: BookOpen, label: 'Docs' },
+        { path: '/settings', icon: Settings, label: 'Settings' }
+    ];
+
+    const renderNavLink = (item) => {
+        const Icon = item.icon;
+        const active = isActive(item.path);
+        return (
+            <Link
+                key={item.path}
+                to={item.path}
+                aria-current={active ? 'page' : undefined}
+                className={`flex items-center gap-3 px-3 min-h-[40px] rounded-lg text-sm font-medium transition-colors ${
+                    active
+                        ? 'bg-[var(--accent-soft)] text-primary border border-[var(--accent-border)]'
+                        : 'text-muted-foreground border border-transparent hover:text-foreground hover:bg-surface-elevated'
+                }`}
+            >
+                <Icon size={18} aria-hidden="true" className="shrink-0" />
+                <span className="truncate">{item.label}</span>
+            </Link>
+        );
+    };
+
     return (
-        <aside className="hidden lg:flex inset-y-0 left-0 z-50 w-64 flex-col shrink-0 min-w-[16rem] text-text-primary">
-            <div className="h-full flex flex-col min-h-0 border-r border-white/10 bg-secondary/80 backdrop-blur-xl rounded-r-2xl overflow-hidden">
-                <div className="shrink-0 flex items-center justify-between px-4 py-5 border-b border-white/10">
-                    <Link to="/" className="flex items-center gap-2.5 font-bold text-lg">
-                        <i className="fa-solid fa-chess text-accent text-xl" aria-hidden="true" />
-                        <span className="bg-gradient-to-r from-text-primary to-accent bg-clip-text text-transparent">CyChess</span>
-                    </Link>
+        <aside className="hidden lg:flex w-[248px] shrink-0 flex-col bg-sidebar text-sidebar-foreground border-r border-[var(--sidebar-border)]">
+            <div className="h-16 shrink-0 flex items-center px-5 border-b border-[var(--sidebar-border)]">
+                <Link to="/" className="flex items-center gap-2.5 font-bold text-lg tracking-tight text-foreground hover:opacity-85 transition-opacity">
+                    <ChessMark />
+                    <span>CyChess</span>
+                </Link>
+            </div>
+
+            <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5 no-scrollbar" aria-label="Workspace">
+                <div>
+                    <p className="px-3 mb-1.5 text-xs font-medium text-muted-foreground">Play</p>
+                    <div className="space-y-1">{playItems.map(renderNavLink)}</div>
                 </div>
 
-                <nav className="flex-1 overflow-y-auto overflow-x-hidden py-4 px-3 no-scrollbar flex flex-col gap-1">
-                    {menuItems.map((item) => {
-                        const active = isActive(item.path);
-                        return (
-                            <Link
-                                key={item.path}
-                                to={item.path}
-                                className={`
-                                    flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 min-w-0
-                                    ${active
-                                        ? 'bg-accent/20 text-accent border border-accent/30 shadow-sm'
-                                        : 'text-text-secondary border border-transparent hover:text-text-primary hover:bg-white/5'
-                                    }
-                                `}
-                            >
-                                <i className={`fa-solid ${item.icon} w-5 shrink-0 text-center text-base ${active ? 'opacity-100' : 'opacity-80'}`} aria-hidden="true" />
-                                <span className="whitespace-nowrap">{item.label}</span>
-                            </Link>
-                        );
-                    })}
+                <div>
+                    <p className="px-3 mb-1.5 text-xs font-medium text-muted-foreground">Library</p>
+                    <div className="space-y-1">{libraryItems.map(renderNavLink)}</div>
+                </div>
 
-                    {/* ── Play vs AI ── */}
-                    <div className="pt-3 mt-2 border-t border-white/10">
-                        <p className="px-3 mb-2 text-[10px] font-bold tracking-widest uppercase text-text-secondary opacity-50">
-                            vs AI
-                        </p>
-                        <Link
-                            to="/play-ai"
-                            className={`
-                                relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold
-                                transition-all duration-200 overflow-hidden group
-                                ${isActive('/play-ai')
-                                    ? 'text-white border border-purple-500/40 shadow-sm'
-                                    : 'text-text-secondary border border-transparent hover:text-white'
-                                }
-                            `}
-                            style={isActive('/play-ai')
-                                ? { background: 'linear-gradient(135deg,rgba(124,58,237,0.35),rgba(219,39,119,0.25))' }
-                                : {}
-                            }
-                        >
-                            <span
-                                className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200 rounded-xl"
-                                style={{ background: 'linear-gradient(135deg,rgba(124,58,237,0.2),rgba(219,39,119,0.15))' }}
-                                aria-hidden="true"
-                            />
-                            <span className="relative z-10 flex items-center justify-center w-5 shrink-0">
-                                <i className="fa-solid fa-robot text-base"
-                                    style={{ color: isActive('/play-ai') ? '#c084fc' : undefined }} />
-                            </span>
-                            <span className="relative z-10 whitespace-nowrap">Play vs AI</span>
-                            {isActive('/play-ai') && (
-                                <span className="relative z-10 ml-auto text-[10px] font-bold px-1.5 py-0.5 rounded-full"
-                                    style={{ background: 'rgba(192,132,252,0.2)', color: '#c084fc' }}>
-                                    Active
-                                </span>
-                            )}
+                <div className="pt-4 border-t border-[var(--sidebar-border)] space-y-1">
+                    {prefItems.map(renderNavLink)}
+                </div>
+            </nav>
 
-                            <span className="relative z-10 ml-auto flex gap-1 items-center" style={isActive('/play-ai') ? { display: 'none' } : {}}>
-                                {['#4ade80', '#f59e0b', '#f43f5e'].map(c => (
-                                    <span key={c} className="w-1.5 h-1.5 rounded-full" style={{ background: c }} />
-                                ))}
-                            </span>
-                        </Link>
-                    </div>
-                </nav>
-
-                <div className="shrink-0 px-3 py-2 border-t border-white/10 relative" ref={notifRef}>
-                    <button
-                        type="button"
-                        onClick={() => { setNotifOpen(o => !o); fetchNotifications(); }}
-                        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-white/5 transition-all"
-                    >
-                        <span className="relative shrink-0">
-                            <i className="fa-solid fa-bell text-lg" />
-                            {unreadCount > 0 && (
-                                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] rounded-full bg-accent text-white text-xs font-bold flex items-center justify-center px-1">
-                                    {unreadCount > 99 ? '99+' : unreadCount}
-                                </span>
-                            )}
+            <div className="shrink-0 px-3 py-2 border-t border-[var(--sidebar-border)] relative" ref={notifRef}>
+                <button
+                    type="button"
+                    aria-expanded={notifOpen}
+                    onClick={() => {
+                        setNotifOpen((open) => !open);
+                        fetchNotifications();
+                    }}
+                    className="w-full flex items-center gap-3 px-3 min-h-[40px] rounded-lg text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-surface-elevated transition-colors"
+                >
+                    <Bell size={18} aria-hidden="true" className="shrink-0" />
+                    <span className="flex-1 text-left">Notifications</span>
+                    {unreadCount > 0 && (
+                        <span className="min-w-[20px] h-5 rounded-full bg-primary text-primary-foreground text-xs font-semibold tabular-nums flex items-center justify-center px-1.5">
+                            {unreadCount > 99 ? '99+' : unreadCount}
                         </span>
-                        <span className="whitespace-nowrap">Notifications</span>
-                    </button>
-                    {notifOpen && (
-                        <div className="absolute left-0 right-0 bottom-full mb-1 w-full max-h-[280px] overflow-hidden rounded-2xl border border-white/10 bg-secondary/95 backdrop-blur-xl shadow-xl z-[60] flex flex-col">
-                            <div className="p-2 border-b border-white/10 shrink-0">
-                                <span className="text-sm font-semibold text-text-primary">Notifications</span>
-                            </div>
-                            <div className="p-2 overflow-y-auto no-scrollbar flex-1 min-h-0">
-                                {notifications.length === 0 ? (
-                                    <p className="text-text-secondary text-sm py-6 text-center opacity-80">No notifications</p>
-                                ) : (
-                                    notifications.slice(0, 20).map((n) => {
-                                        const id = n.id || n._id;
-                                        return (
-                                            <div key={id} className="rounded-xl border border-white/10 bg-black/20 p-3 mb-2 last:mb-0">
-                                                <p className="text-text-primary text-sm font-medium">{n.title}</p>
-                                                <p className="text-text-secondary text-xs mt-0.5 opacity-90">{n.message}</p>
-                                                {n.type === 'game_invite' && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => { e.stopPropagation(); setNotifOpen(false); acceptGameInvite(n); }}
-                                                        className="mt-2 w-full py-1.5 rounded-lg bg-accent/20 hover:bg-accent/30 text-accent text-xs font-medium"
-                                                    >
-                                                        Accept & join game
-                                                    </button>
-                                                )}
-                                            </div>
-                                        );
-                                    })
-                                )}
-                            </div>
-                        </div>
                     )}
-                </div>
+                </button>
 
-                <div className="shrink-0 pt-4 pb-6 px-4 border-t border-white/10 space-y-3">
-                    {!user?.isGuest ? (
-                        <>
-                            <button
-                                type="button"
-                                onClick={() => navigate(`/profile/${user?.username}`)}
-                                className="w-full flex items-center gap-3 p-3 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 hover:border-white/20 transition-all duration-200 text-left group"
-                            >
-                                <img
-                                    src={user?.avatar || `https://api.dicebear.com/7.x/pixel-art/svg?seed=${user?.username}`}
-                                    alt=""
-                                    className="w-9 h-9 rounded-full border-2 border-white/20 group-hover:border-accent/50 transition-colors object-cover"
-                                />
-                                <div className="flex-1 min-w-0">
-                                    <div className="font-medium text-text-primary truncate text-sm">{user?.username}</div>
-                                    <div className="text-xs text-text-secondary opacity-80">Rating: {user?.rating ?? '—'}</div>
-                                </div>
-                                <i className="fa-solid fa-chevron-right text-text-secondary text-xs group-hover:text-accent transition-colors" />
-                            </button>
-                            <button
-                                type="button"
-                                onClick={handleLogout}
-                                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-white/10 bg-transparent text-text-secondary hover:bg-red-500/15 hover:border-red-500/40 hover:text-red-400 transition-all duration-200 text-sm font-medium"
-                            >
-                                <i className="fa-solid fa-right-from-bracket" aria-hidden="true" />
-                                Logout
-                            </button>
-                        </>
-                    ) : (
-                        <div className="space-y-3">
-                            <div className="p-3 rounded-xl border border-accent/20 bg-accent/5 text-center mb-2">
-                                <p className="text-sm font-bold text-white mb-1">Guest Mode</p>
-                                <p className="text-xs text-text-secondary">Sign in to save progress</p>
-                            </div>
-                            <Link
-                                to="/login"
-                                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-accent hover:bg-accent-hover text-white transition-all duration-200 text-sm font-bold shadow-lg shadow-accent/20"
-                            >
-                                Sign In
-                            </Link>
-                            <button
-                                onClick={handleLogout}
-                                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-white/10 bg-transparent text-text-secondary hover:bg-white/5 transition-all duration-200 text-sm font-medium"
-                            >
-                                Exit Guest Mode
-                            </button>
+                {notifOpen && (
+                    <div className="absolute left-3 right-3 bottom-full mb-2 max-h-[300px] overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg z-[60] flex flex-col">
+                        <div className="px-3.5 py-2.5 border-b border-border shrink-0 flex items-center justify-between gap-2">
+                            <span className="text-sm font-semibold">Notifications</span>
+                            {unreadCount > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={markAllAsRead}
+                                    className="text-xs font-medium text-primary hover:underline cursor-pointer"
+                                >
+                                    Mark all read ({unreadCount})
+                                </button>
+                            )}
                         </div>
-                    )}
-                </div>
+                        <div className="p-2 overflow-y-auto no-scrollbar flex-1 min-h-0 space-y-1.5">
+                            <NotificationList
+                                notifications={notifications}
+                                limit={20}
+                                onAcceptInvite={(n) => {
+                                    setNotifOpen(false);
+                                    acceptGameInvite(n);
+                                }}
+                                onNavigate={(url) => {
+                                    setNotifOpen(false);
+                                    navigate(url);
+                                }}
+                                onMarkRead={markAsRead}
+                                onDelete={deleteNotification}
+                            />
+                        </div>
+                    </div>
+                )}
+            </div>
+
+            <div className="shrink-0 p-3 border-t border-[var(--sidebar-border)] space-y-2">
+                {!user?.isGuest ? (
+                    <>
+                        <button
+                            type="button"
+                            onClick={() => navigate(profilePath(user))}
+                            className="w-full flex items-center gap-3 p-2.5 rounded-lg border border-border bg-card hover:bg-surface-elevated transition-colors text-left group"
+                        >
+                            <img
+                                src={user?.avatar || `https://api.dicebear.com/7.x/pixel-art/svg?seed=${user?.username}`}
+                                alt=""
+                                className="w-9 h-9 rounded-full border border-border object-cover shrink-0"
+                            />
+                            <div className="flex-1 min-w-0">
+                                <div className="font-semibold text-foreground truncate text-sm">{user?.username}</div>
+                                <div className="text-xs text-muted-foreground font-mono tabular-nums">
+                                    Elo {user?.rating ?? '—'}
+                                </div>
+                            </div>
+                            <ChevronRight size={15} aria-hidden="true" className="text-muted-foreground group-hover:text-foreground transition-colors shrink-0" />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleLogout}
+                            className="w-full flex items-center justify-center gap-2 px-3 min-h-[38px] rounded-lg text-sm font-medium text-muted-foreground hover:text-destructive hover:bg-surface-elevated transition-colors"
+                        >
+                            <LogOut size={16} aria-hidden="true" />
+                            Sign out
+                        </button>
+                    </>
+                ) : (
+                    <div className="space-y-2 p-2.5 rounded-lg border border-border bg-card">
+                        <div>
+                            <p className="text-sm font-semibold text-foreground">Guest session</p>
+                            <p className="text-xs text-muted-foreground">Sign in to save games and ratings</p>
+                        </div>
+                        <Link to="/login" className="btn-primary w-full min-h-[38px] text-xs">
+                            Sign in
+                        </Link>
+                        <button
+                            type="button"
+                            onClick={handleLogout}
+                            className="btn-ghost w-full min-h-[36px] text-xs"
+                        >
+                            Exit guest mode
+                        </button>
+                    </div>
+                )}
             </div>
         </aside>
     );

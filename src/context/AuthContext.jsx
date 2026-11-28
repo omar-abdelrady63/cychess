@@ -1,5 +1,5 @@
-import { createContext, useState, useContext, useEffect } from 'react';
-import axios from 'axios';
+import { createContext, useState, useContext, useEffect, useRef } from 'react';
+import { api } from '../config/api';
 
 const AuthContext = createContext();
 
@@ -15,13 +15,16 @@ export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [token, setToken] = useState(localStorage.getItem('token'));
     const [loading, setLoading] = useState(true);
-
-    const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+    const skipNextFetchRef = useRef(false);
 
     useEffect(() => {
         const checkAuth = async () => {
             if (token) {
-                axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+                if (skipNextFetchRef.current) {
+                    skipNextFetchRef.current = false;
+                    setLoading(false);
+                    return;
+                }
                 await fetchUser();
             } else {
                 const guestSession = localStorage.getItem('guest_session');
@@ -41,7 +44,7 @@ export const AuthProvider = ({ children }) => {
 
     const fetchUser = async () => {
         try {
-            const response = await axios.get(`${API_URL}/api/auth/me`);
+            const response = await api.get('/api/auth/me');
             setUser(response.data.user);
         } catch (error) {
             console.error('Failed to fetch user:', error);
@@ -52,7 +55,7 @@ export const AuthProvider = ({ children }) => {
     };
 
     const login = async (identifier, password) => {
-        const response = await axios.post(`${API_URL}/api/auth/login`, {
+        const response = await api.post('/api/auth/login', {
             identifier,
             password
         });
@@ -60,10 +63,12 @@ export const AuthProvider = ({ children }) => {
 
         localStorage.removeItem('guest_session');
 
+        if (newToken !== token) {
+            skipNextFetchRef.current = true;
+        }
         localStorage.setItem('token', newToken);
         setToken(newToken);
         setUser(userData);
-        axios.defaults.headers.common['Authorization'] = `Bearer ${newToken}`;
         return response.data;
     };
 
@@ -80,20 +85,27 @@ export const AuthProvider = ({ children }) => {
         setUser(guestUser);
     };
 
-    const register = async (username, email, password) => {
-        const response = await axios.post(`${API_URL}/api/auth/register`, {
+    const register = async (username, email, password, gender, avatar) => {
+        const response = await api.post('/api/auth/register', {
             username,
             email,
-            password
+            password,
+            gender,
+            ...(avatar ? { avatar } : {})
         });
         return response.data;
     };
 
     const verify = async (email, code) => {
-        const response = await axios.post(`${API_URL}/api/auth/verify`, {
+        const response = await api.post('/api/auth/verify', {
             email,
             code
         });
+        return response.data;
+    };
+
+    const resendVerification = async (email) => {
+        const response = await api.post('/api/auth/resend-verification', { email });
         return response.data;
     };
 
@@ -102,7 +114,6 @@ export const AuthProvider = ({ children }) => {
         localStorage.removeItem('guest_session');
         setToken(null);
         setUser(null);
-        delete axios.defaults.headers.common['Authorization'];
     };
 
     const value = {
@@ -113,7 +124,9 @@ export const AuthProvider = ({ children }) => {
         loginAsGuest,
         register,
         verify,
+        resendVerification,
         logout,
+        updateUser: setUser,
         isAuthenticated: !!user
     };
 

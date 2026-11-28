@@ -1,0 +1,16 @@
+<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+  <rect width="100" height="100" fill="#231D29"/>
+  <!-- Sleek black bob -->
+  <path d="M21 68 C18 40, 25 13, 50 13 C75 13, 82 40, 79 68 L69 65 L69 40 L31 40 L31 65 Z" fill="#141418"/>
+  <path d="M14 100 C17 79, 32 73, 50 73 C68 73, 83 79, 86 100 Z" fill="#312E81"/>
+  <rect x="43" y="61" width="14" height="14" rx="5" fill="#DFB895"/>
+  <path d="M27 46 C27 25, 73 25, 73 46 C73 64, 63 74, 50 74 C37 74, 27 64, 27 46 Z" fill="#EFCAA8"/>
+  <path d="M26 40 C28 21, 42 15, 55 16 C67 17, 73 25, 74 40 C65 29, 54 25, 42 25 C34 26, 29 31, 26 40 Z" fill="#1C1C22"/>
+  <path d="M32 41 Q38 38.5 44 40.5 M56 40.5 Q62 38.5 68 41" fill="none" stroke="#18181B" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="38.5" cy="47.5" r="3.1" fill="#1E1B18"/>
+  <circle cx="61.5" cy="47.5" r="3.1" fill="#1E1B18"/>
+  <circle cx="39.5" cy="46.3" r="1" fill="#FFFFFF"/>
+  <circle cx="62.5" cy="46.3" r="1" fill="#FFFFFF"/>
+  <path d="M50 48 L49.2 55 L51 55.5" fill="none" stroke="#BD8C6B" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M43 63 Q50 66.5 57 63" fill="none" stroke="#9F4A54" stroke-width="2" stroke-linecap="round"/>
+</svg>

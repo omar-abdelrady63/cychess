@@ -2,36 +2,72 @@ import { useState, useRef, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
+import { profilePath } from '../config/api';
+import NotificationList from './NotificationList';
+import {
+    Swords,
+    Bot,
+    LineChart,
+    Users,
+    MoreHorizontal,
+    Trophy,
+    History,
+    Palette,
+    Settings,
+    Bell,
+    User,
+    LogOut,
+    LogIn,
+    ChevronLeft
+} from 'lucide-react';
 
 const MobileBottomNav = () => {
     const { user, logout } = useAuth();
-    const { unreadCount } = useNotifications();
+    const {
+        notifications,
+        unreadCount,
+        acceptGameInvite,
+        fetchNotifications,
+        markAsRead,
+        markAllAsRead,
+        deleteNotification,
+    } = useNotifications();
     const location = useLocation();
     const navigate = useNavigate();
 
-    // activePopover tracks which icon's popover is currently open
-    // null means none
-    const [activePopover, setActivePopover] = useState(null);
+    const [moreOpen, setMoreOpen] = useState(false);
+    const [showNotifs, setShowNotifs] = useState(false);
     const navRef = useRef(null);
 
     useEffect(() => {
         const handleClickOutside = (e) => {
             if (navRef.current && !navRef.current.contains(e.target)) {
-                setActivePopover(null);
+                setMoreOpen(false);
+                setShowNotifs(false);
+            }
+        };
+        const handleKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                setMoreOpen(false);
+                setShowNotifs(false);
             }
         };
         document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
+        document.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+            document.removeEventListener('keydown', handleKeyDown);
+        };
     }, []);
 
-    // Close popover when path changes
     useEffect(() => {
-        setActivePopover(null);
+        setMoreOpen(false);
+        setShowNotifs(false);
     }, [location.pathname]);
 
     const isActive = (paths) => {
         if (Array.isArray(paths)) {
-            return paths.some(p => location.pathname === p || location.pathname.startsWith(`${p}/`));
+            return paths.some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`));
         }
         return location.pathname === paths;
     };
@@ -41,187 +77,179 @@ const MobileBottomNav = () => {
         navigate('/login');
     };
 
-    const togglePopover = (menu) => {
-        setActivePopover(prev => (prev === menu ? null : menu));
-    };
+    const primaryTabs = [
+        { label: 'Play', path: '/dashboard', icon: Swords },
+        { label: 'AI', path: '/play-ai', icon: Bot },
+        { label: 'Analysis', path: ['/dashboard/analysis', '/analysis'], icon: LineChart },
+        { label: 'Friends', path: '/dashboard/friends', icon: Users, dot: unreadCount > 0 }
+    ];
 
-    const PopoverMenu = ({ menuName, items }) => {
-        if (activePopover !== menuName) return null;
+    const moreActive = isActive([
+        '/dashboard/tournaments',
+        '/tournament',
+        '/dashboard/history',
+        '/themes',
+        '/settings',
+        '/profile'
+    ]);
 
-        return (
-            <div className="absolute bottom-[calc(100%+12px)] left-1/2 -translate-x-1/2 w-48 py-2 bg-secondary/95 backdrop-blur-xl border border-white/10 rounded-2xl shadow-xl flex flex-col gap-1 overflow-hidden z-50 animate-in fade-in slide-in-from-bottom-2 duration-200">
-                {items.map((item, idx) => {
-                    if (item.action === 'logout') {
-                        return (
-                            <button
-                                key={idx}
-                                onClick={handleLogout}
-                                className="flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-red-400 hover:bg-red-500/10 transition-colors text-left"
-                            >
-                                <i className={`fa-solid ${item.icon} w-4 text-center`} />
-                                {item.label}
-                            </button>
-                        );
-                    }
-                    if (item.action === 'login') {
-                        return (
-                            <Link
-                                key={idx}
-                                to="/login"
-                                className="flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-accent hover:bg-accent/10 transition-colors"
-                            >
-                                <i className={`fa-solid ${item.icon} w-4 text-center`} />
-                                {item.label}
+    return (
+        <nav
+            ref={navRef}
+            aria-label="Mobile navigation"
+            className="lg:hidden fixed bottom-0 inset-x-0 z-50 nav-chrome border-t border-border pb-[env(safe-area-inset-bottom)]"
+        >
+            {moreOpen && (
+                <div className="absolute bottom-full right-3 left-3 sm:left-auto sm:w-72 mb-2 rounded-2xl border border-border bg-popover text-popover-foreground shadow-xl overflow-hidden">
+                    {showNotifs ? (
+                        <div className="flex flex-col max-h-72">
+                            <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-border">
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowNotifs(false)}
+                                        className="inline-flex items-center justify-center w-8 h-8 rounded-lg hover:bg-surface-elevated text-foreground"
+                                        aria-label="Back to menu"
+                                    >
+                                        <ChevronLeft size={18} />
+                                    </button>
+                                    <span className="text-sm font-semibold">Notifications</span>
+                                </div>
+                                {unreadCount > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={markAllAsRead}
+                                        className="text-xs font-medium text-primary hover:underline cursor-pointer"
+                                    >
+                                        Mark all read
+                                    </button>
+                                )}
+                            </div>
+                            <div className="p-2 overflow-y-auto space-y-1.5">
+                                <NotificationList
+                                    notifications={notifications}
+                                    limit={10}
+                                    compact
+                                    onAcceptInvite={(n) => {
+                                        setMoreOpen(false);
+                                        setShowNotifs(false);
+                                        acceptGameInvite(n);
+                                    }}
+                                    onNavigate={(url) => {
+                                        setMoreOpen(false);
+                                        setShowNotifs(false);
+                                        navigate(url);
+                                    }}
+                                    onMarkRead={markAsRead}
+                                    onDelete={deleteNotification}
+                                />
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="p-2 grid grid-cols-1 gap-0.5">
+                            <Link to="/dashboard/tournaments" className="flex items-center gap-3 px-3 min-h-[44px] rounded-lg text-sm font-medium text-foreground hover:bg-surface-elevated">
+                                <Trophy size={18} aria-hidden="true" className="text-muted-foreground" />
+                                Tournaments
                             </Link>
-                        );
-                    }
+                            <Link to="/dashboard/history" className="flex items-center gap-3 px-3 min-h-[44px] rounded-lg text-sm font-medium text-foreground hover:bg-surface-elevated">
+                                <History size={18} aria-hidden="true" className="text-muted-foreground" />
+                                Game History
+                            </Link>
+                            <Link to="/themes" className="flex items-center gap-3 px-3 min-h-[44px] rounded-lg text-sm font-medium text-foreground hover:bg-surface-elevated">
+                                <Palette size={18} aria-hidden="true" className="text-muted-foreground" />
+                                Themes
+                            </Link>
+                            <Link to="/settings" className="flex items-center gap-3 px-3 min-h-[44px] rounded-lg text-sm font-medium text-foreground hover:bg-surface-elevated">
+                                <Settings size={18} aria-hidden="true" className="text-muted-foreground" />
+                                Settings
+                            </Link>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setShowNotifs(true);
+                                    fetchNotifications();
+                                }}
+                                className="flex items-center gap-3 px-3 min-h-[44px] rounded-lg text-sm font-medium text-foreground hover:bg-surface-elevated text-left"
+                            >
+                                <Bell size={18} aria-hidden="true" className="text-muted-foreground" />
+                                <span className="flex-1">Notifications</span>
+                                {unreadCount > 0 && (
+                                    <span className="min-w-[20px] h-5 rounded-full bg-primary text-primary-foreground text-xs font-semibold tabular-nums flex items-center justify-center px-1.5">
+                                        {unreadCount > 99 ? '99+' : unreadCount}
+                                    </span>
+                                )}
+                            </button>
 
-                    const active = isActive(item.path);
+                            <div className="my-1 border-t border-border" />
+
+                            {user && !user.isGuest ? (
+                                <>
+                                    <Link to={profilePath(user)} className="flex items-center gap-3 px-3 min-h-[44px] rounded-lg text-sm font-medium text-foreground hover:bg-surface-elevated">
+                                        <User size={18} aria-hidden="true" className="text-muted-foreground" />
+                                        Profile ({user.username})
+                                    </Link>
+                                    <button
+                                        type="button"
+                                        onClick={handleLogout}
+                                        className="flex items-center gap-3 px-3 min-h-[44px] rounded-lg text-sm font-medium text-destructive hover:bg-surface-elevated text-left"
+                                    >
+                                        <LogOut size={18} aria-hidden="true" />
+                                        Sign out
+                                    </button>
+                                </>
+                            ) : (
+                                <Link to="/login" className="flex items-center gap-3 px-3 min-h-[44px] rounded-lg text-sm font-semibold text-primary hover:bg-surface-elevated">
+                                    <LogIn size={18} aria-hidden="true" />
+                                    Sign in
+                                </Link>
+                            )}
+                        </div>
+                    )}
+                </div>
+            )}
+
+            <div className="grid grid-cols-5 items-center px-1">
+                {primaryTabs.map((tab) => {
+                    const Icon = tab.icon;
+                    const active = isActive(tab.path);
+                    const target = Array.isArray(tab.path) ? tab.path[0] : tab.path;
                     return (
                         <Link
-                            key={idx}
-                            to={item.path}
-                            className={`flex items-center gap-3 px-4 py-2.5 text-sm font-medium transition-colors ${
-                                active
-                                    ? 'text-accent bg-accent/10'
-                                    : 'text-text-secondary hover:text-text-primary hover:bg-white/5'
+                            key={tab.label}
+                            to={target}
+                            aria-current={active ? 'page' : undefined}
+                            className={`relative flex flex-col items-center justify-center gap-1 min-h-[56px] py-1.5 text-[11px] font-medium transition-colors ${
+                                active ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
                             }`}
                         >
-                            <i className={`fa-solid ${item.icon} w-4 text-center ${active ? 'opacity-100' : 'opacity-80'}`} />
-                            <span className="flex-1">{item.label}</span>
-                            {item.badge > 0 && (
-                                <span className="bg-accent text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-                                    {item.badge > 99 ? '99+' : item.badge}
-                                </span>
-                            )}
+                            <span className="relative">
+                                <Icon size={20} aria-hidden="true" />
+                                {tab.dot && (
+                                    <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-primary" />
+                                )}
+                            </span>
+                            <span>{tab.label}</span>
                         </Link>
                     );
                 })}
+
+                <button
+                    type="button"
+                    aria-expanded={moreOpen}
+                    aria-label="More navigation"
+                    onClick={() => {
+                        setMoreOpen((open) => !open);
+                        setShowNotifs(false);
+                    }}
+                    className={`flex flex-col items-center justify-center gap-1 min-h-[56px] py-1.5 text-[11px] font-medium transition-colors ${
+                        moreActive || moreOpen ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                >
+                    <MoreHorizontal size={20} aria-hidden="true" />
+                    <span>More</span>
+                </button>
             </div>
-        );
-    };
-
-    return (
-        <div className="lg:hidden fixed bottom-4 left-4 right-4 z-50 pointer-events-none" ref={navRef}>
-            <div className="relative pointer-events-auto">
-                <div className="flex items-center justify-around bg-secondary/80 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl p-2 px-4 shadow-black/50">
-                    
-                    {/* 1. Play Menu */}
-                    <div className="relative">
-                        <button
-                            onClick={() => togglePopover('play')}
-                            className={`p-3 rounded-xl transition-all duration-200 ${
-                                isActive(['/dashboard', '/play-ai', '/dashboard/tournaments']) || activePopover === 'play'
-                                    ? 'text-accent shadow-[0_0_15px_rgba(var(--color-accent),0.3)]'
-                                    : 'text-text-secondary hover:text-text-primary hover:bg-white/5'
-                            }`}
-                        >
-                            <i className="fa-solid fa-gamepad text-xl" />
-                        </button>
-                        <PopoverMenu
-                            menuName="play"
-                            items={[
-                                { label: 'Play PvP', path: '/dashboard', icon: 'fa-chess-board' },
-                                { label: 'Play vs AI', path: '/play-ai', icon: 'fa-robot' },
-                                { label: 'Tournaments', path: '/dashboard/tournaments', icon: 'fa-trophy' }
-                            ]}
-                        />
-                    </div>
-
-                    {/* 2. Stats Menu */}
-                    <div className="relative">
-                        <button
-                            onClick={() => togglePopover('stats')}
-                            className={`p-3 rounded-xl transition-all duration-200 ${
-                                isActive(['/dashboard/analysis', '/dashboard/history']) || activePopover === 'stats'
-                                    ? 'text-accent shadow-[0_0_15px_rgba(var(--color-accent),0.3)]'
-                                    : 'text-text-secondary hover:text-text-primary hover:bg-white/5'
-                            }`}
-                        >
-                            <i className="fa-solid fa-chart-line text-xl" />
-                        </button>
-                        <PopoverMenu
-                            menuName="stats"
-                            items={[
-                                { label: 'Analysis', path: '/dashboard/analysis', icon: 'fa-chart-pie' },
-                                { label: 'History', path: '/dashboard/history', icon: 'fa-clock-rotate-left' }
-                            ]}
-                        />
-                    </div>
-
-                    {/* 3. Social Menu */}
-                    <div className="relative">
-                        <button
-                            onClick={() => togglePopover('social')}
-                            className={`relative p-3 rounded-xl transition-all duration-200 ${
-                                isActive(['/dashboard/friends']) || activePopover === 'social'
-                                    ? 'text-accent shadow-[0_0_15px_rgba(var(--color-accent),0.3)]'
-                                    : 'text-text-secondary hover:text-text-primary hover:bg-white/5'
-                            }`}
-                        >
-                            <i className="fa-solid fa-user-group text-xl" />
-                            {unreadCount > 0 && (
-                                <span className="absolute top-1.5 right-1 min-w-[16px] h-[16px] rounded-full bg-destructive text-white text-[10px] font-bold flex items-center justify-center px-1 border-2 border-secondary">
-                                    {unreadCount > 99 ? '99+' : unreadCount}
-                                </span>
-                            )}
-                        </button>
-                        <PopoverMenu
-                            menuName="social"
-                            items={[
-                                { label: 'Friends', path: '/dashboard/friends', icon: 'fa-users' },
-                                { label: 'Notifications', path: '/dashboard/notifications', icon: 'fa-bell', badge: unreadCount } // We will create a mobile notifications view or trigger modal later if needed. Wait, let's keep it simple.
-                            ]}
-                        />
-                    </div>
-
-                    {/* 4. Themes (Direct Link) */}
-                    <div className="relative">
-                        <Link
-                            to="/themes"
-                            onClick={() => setActivePopover(null)}
-                            className={`block p-3 rounded-xl transition-all duration-200 ${
-                                isActive('/themes')
-                                    ? 'text-accent shadow-[0_0_15px_rgba(var(--color-accent),0.3)]'
-                                    : 'text-text-secondary hover:text-text-primary hover:bg-white/5'
-                            }`}
-                        >
-                            <i className="fa-solid fa-palette text-xl" />
-                        </Link>
-                    </div>
-
-                    {/* 5. Menu/Profile */}
-                    <div className="relative">
-                        <button
-                            onClick={() => togglePopover('menu')}
-                            className={`p-3 rounded-xl transition-all duration-200 ${
-                                isActive(['/settings', '/profile']) || activePopover === 'menu'
-                                    ? 'text-accent shadow-[0_0_15px_rgba(var(--color-accent),0.3)]'
-                                    : 'text-text-secondary hover:text-text-primary hover:bg-white/5'
-                            }`}
-                        >
-                            <i className="fa-solid fa-bars text-xl" />
-                        </button>
-                        <PopoverMenu
-                            menuName="menu"
-                            items={
-                                user && !user.isGuest
-                                    ? [
-                                          { label: 'Profile', path: `/profile/${user.username}`, icon: 'fa-user' },
-                                          { label: 'Settings', path: '/settings', icon: 'fa-gear' },
-                                          { label: 'Logout', action: 'logout', icon: 'fa-right-from-bracket' }
-                                      ]
-                                    : [
-                                          { label: 'Settings', path: '/settings', icon: 'fa-gear' },
-                                          { label: 'Sign In', action: 'login', icon: 'fa-right-to-bracket' }
-                                      ]
-                            }
-                        />
-                    </div>
-
-                </div>
-            </div>
-        </div>
+        </nav>
     );
 };
 

@@ -1,0 +1,19 @@
+<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+  <rect width="100" height="100" fill="#261A1D"/>
+  <!-- Curly volume hair -->
+  <g fill="#5C2D1B">
+    <circle cx="24" cy="44" r="10"/><circle cx="26" cy="28" r="11"/><circle cx="39" cy="18" r="11"/>
+    <circle cx="53" cy="17" r="11"/><circle cx="68" cy="24" r="11"/><circle cx="75" cy="40" r="10"/>
+    <circle cx="22" cy="60" r="9"/><circle cx="78" cy="60" r="9"/>
+  </g>
+  <path d="M14 100 C17 79, 32 73, 50 73 C68 73, 83 79, 86 100 Z" fill="#9F1239"/>
+  <rect x="43" y="61" width="14" height="14" rx="5" fill="#B5805D"/>
+  <path d="M28 46 C28 26, 72 26, 72 46 C72 64, 62 74, 50 74 C38 74, 28 64, 28 46 Z" fill="#CA926E"/>
+  <path d="M32 41 Q38 38.5 44 40.5 M56 40.5 Q62 38.5 68 41" fill="none" stroke="#3F1E12" stroke-width="1.9" stroke-linecap="round"/>
+  <circle cx="38.5" cy="47.5" r="3.1" fill="#2A1810"/>
+  <circle cx="61.5" cy="47.5" r="3.1" fill="#2A1810"/>
+  <circle cx="39.5" cy="46.3" r="1" fill="#FFFFFF"/>
+  <circle cx="62.5" cy="46.3" r="1" fill="#FFFFFF"/>
+  <path d="M50 48 L49.2 55 L51 55.5" fill="none" stroke="#9B6849" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M43 63 Q50 67.5 57 63" fill="none" stroke="#9E424D" stroke-width="2" stroke-linecap="round"/>
+</svg>

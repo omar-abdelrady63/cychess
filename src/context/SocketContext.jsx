@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, useRef } from 'react';
-import { io } from 'socket.io-client';
 import { useAuth } from './AuthContext';
+import { SOCKET_URL } from '../config/api';
 
 const SocketContext = createContext();
 
@@ -15,57 +15,60 @@ export const useSocket = () => {
 export const SocketProvider = ({ children }) => {
     const [socket, setSocket] = useState(null);
     const [isConnected, setIsConnected] = useState(false);
-    const { user } = useAuth();
+    const { user, token } = useAuth();
     const socketRef = useRef(null);
 
-    const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
-
     useEffect(() => {
-        if (!user) {
-            if (socketRef.current) {
-                socketRef.current.disconnect();
-                socketRef.current = null;
-                setSocket(null);
-                setIsConnected(false);
-            }
-            return;
+        if (socketRef.current) {
+            socketRef.current.disconnect();
+            socketRef.current = null;
+            setSocket(null);
+            setIsConnected(false);
         }
 
-        if (socketRef.current && socketRef.current.connected) return;
+        if (!user) return;
+        const guestId = user.isGuest ? (user._id || user.id) : undefined;
+        if (!token && !guestId) return;
 
-        console.log('Initializing socket connection...');
+        let cancelled = false;
+        let createdSocket = null;
 
-        const newSocket = io(SOCKET_URL, {
-            transports: ['websocket', 'polling'],
-            auth: { userId: user._id || user.id }
+        import('socket.io-client').then(({ io }) => {
+            if (cancelled) return;
+
+            const newSocket = io(SOCKET_URL || undefined, {
+                transports: ['websocket', 'polling'],
+                auth: token ? { token } : { guestId }
+            });
+            createdSocket = newSocket;
+
+            newSocket.on('connect', () => {
+                setIsConnected(true);
+                newSocket.emit('authenticate');
+            });
+
+            newSocket.on('disconnect', () => {
+                setIsConnected(false);
+            });
+
+            newSocket.on('connect_error', (err) => {
+                console.error('Socket connection error:', err);
+                setIsConnected(false);
+            });
+
+            socketRef.current = newSocket;
+            setSocket(newSocket);
         });
-
-        newSocket.on('connect', () => {
-            console.log('Socket connected:', newSocket.id);
-            setIsConnected(true);
-
-            newSocket.emit('authenticate', { userId: user._id || user.id });
-        });
-
-        newSocket.on('disconnect', () => {
-            console.log('Socket disconnected');
-            setIsConnected(false);
-        });
-
-        newSocket.on('connect_error', (err) => {
-            console.error('Socket connection error:', err);
-            setIsConnected(false);
-        });
-
-        socketRef.current = newSocket;
-        setSocket(newSocket);
 
         return () => {
-            newSocket.disconnect();
+            cancelled = true;
+            if (createdSocket) {
+                createdSocket.disconnect();
+            }
             socketRef.current = null;
         };
 
-    }, [user?._id, user?.id]);
+    }, [token, user?._id, user?.id]);
 
     const value = {
         socket,

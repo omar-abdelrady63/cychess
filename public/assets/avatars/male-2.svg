@@ -1,0 +1,18 @@
+<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+  <rect width="100" height="100" fill="#1D232A"/>
+  <path d="M14 100 C17 78, 32 72, 50 72 C68 72, 83 78, 86 100 Z" fill="#273244"/>
+  <rect x="42" y="61" width="16" height="15" rx="5" fill="#8C5939"/>
+  <ellipse cx="24" cy="51" rx="4.5" ry="6.5" fill="#9A6442"/>
+  <ellipse cx="76" cy="51" rx="4.5" ry="6.5" fill="#9A6442"/>
+  <path d="M25 45 C25 24, 75 24, 75 45 C75 63, 64 75, 50 75 C36 75, 25 63, 25 45 Z" fill="#A66D49"/>
+  <!-- Short cropped fade + neat beard -->
+  <path d="M25 41 C25 21, 36 15, 50 15 C64 15, 75 21, 75 41 C73 33, 69 27, 63 26 L37 26 C31 27, 27 33, 25 41 Z" fill="#161414"/>
+  <path d="M26 53 C28 69, 39 76, 50 76 C61 76, 72 69, 74 53 C71 63, 62 67, 50 67 C38 67, 29 63, 26 53 Z" fill="#1B1817"/>
+  <path d="M31 41 Q37 38.5 43.5 40.5 M56.5 40.5 Q63 38.5 69 41" fill="none" stroke="#161414" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="38" cy="47.5" r="3.2" fill="#1B130E"/>
+  <circle cx="62" cy="47.5" r="3.2" fill="#1B130E"/>
+  <circle cx="39" cy="46.3" r="1" fill="#FFFFFF"/>
+  <circle cx="63" cy="46.3" r="1" fill="#FFFFFF"/>
+  <path d="M50 47 L49 55 Q50 57 52 55" fill="none" stroke="#75482C" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M42 62.5 Q50 66 58 62.5" fill="none" stroke="#F2E4D8" stroke-width="1.8" stroke-linecap="round"/>
+</svg>
