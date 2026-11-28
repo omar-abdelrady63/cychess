@@ -3,21 +3,88 @@
 
 <head>
   <meta charset="UTF-8" />
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="apple-touch-icon" href="/cychessreal.jpg" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Play free live chess from 1 to 60 minutes, grade every move in your browser with Stockfish 16, host Swiss tournaments, and train Maia 2 player clones." />
-  <meta name="robots" content="index, follow" />
-  <meta name="theme-color" content="#000000" />
-  <meta property="og:type" content="website" />
-  <meta property="og:title" content="CyChess: Live Online Chess, Stockfish 16 Review and Maia 2 Clones" />
-  <meta property="og:description" content="Play free live chess from 1 to 60 minutes, grade every move in your browser with Stockfish 16, host Swiss tournaments, and train Maia 2 player clones." />
-  <meta property="og:image" content="/cychessreal.jpg" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="CyChess: Live Online Chess, Stockfish 16 Review and Maia 2 Clones" />
-  <meta name="twitter:description" content="Play free live chess from 1 to 60 minutes, grade every move in your browser with Stockfish 16, host Swiss tournaments, and train Maia 2 player clones." />
-  <meta name="twitter:image" content="/cychessreal.jpg" />
   <title>CyChess: Live Online Chess, Stockfish 16 Review and Maia 2 Clones</title>
+  <meta name="description" content="Play free live chess from 1 to 60 minutes, grade every move in your browser with Stockfish 16, host Swiss and Arena tournaments, and train Maia 2 player clones." />
+  <meta name="keywords" content="online chess, free chess, live chess multiplayer, Stockfish 16 analysis, browser chess engine, Maia 2 chess bot, chess player clone, Swiss chess tournament, Arena chess tournament, PGN analyzer, CyChess" />
+  <meta name="author" content="Omar Abd-Elrady" />
+  <meta name="application-name" content="CyChess" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="color-scheme" content="dark light" />
+
+  <link rel="canonical" href="https://cychess.vercel.app/" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+
+  <!-- Open Graph / Social Previews (WhatsApp, Discord, LinkedIn, Facebook, Telegram) -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="CyChess" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:url" content="https://cychess.vercel.app/" />
+  <meta property="og:title" content="CyChess: Live Online Chess, Stockfish 16 Review and Maia 2 Clones" />
+  <meta property="og:description" content="Play free live chess from 1 to 60 minutes, grade every move in your browser with Stockfish 16, host Swiss and Arena tournaments, and train Maia 2 player clones." />
+  <meta property="og:image" content="https://cychess.vercel.app/og-image.png" />
+  <meta property="og:image:secure_url" content="https://cychess.vercel.app/og-image.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="CyChess emerald knight logo and platform overview for live online chess, Stockfish 16 analysis, Swiss tournaments, and Maia 2 player clones" />
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:url" content="https://cychess.vercel.app/" />
+  <meta name="twitter:title" content="CyChess: Live Online Chess, Stockfish 16 Review and Maia 2 Clones" />
+  <meta name="twitter:description" content="Play free live chess from 1 to 60 minutes, grade every move in your browser with Stockfish 16, host Swiss and Arena tournaments, and train Maia 2 player clones." />
+  <meta name="twitter:image" content="https://cychess.vercel.app/og-image.png" />
+  <meta name="twitter:image:alt" content="CyChess emerald knight logo and platform overview for live online chess, Stockfish 16 analysis, Swiss tournaments, and Maia 2 player clones" />
+
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebSite",
+          "@id": "https://cychess.vercel.app/#website",
+          "url": "https://cychess.vercel.app/",
+          "name": "CyChess",
+          "description": "Free live online chess, browser Stockfish 16 game review, Swiss and Arena tournaments, and Maia 2 player clones.",
+          "inLanguage": "en-US"
+        },
+        {
+          "@type": "WebApplication",
+          "@id": "https://cychess.vercel.app/#app",
+          "name": "CyChess",
+          "url": "https://cychess.vercel.app/",
+          "applicationCategory": "GameApplication",
+          "operatingSystem": "Web Browser",
+          "browserRequirements": "Requires JavaScript and WebAssembly support",
+          "logo": "https://cychess.vercel.app/icon-512.png",
+          "image": "https://cychess.vercel.app/og-image.png",
+          "description": "Play free live chess from 1 to 60 minutes, grade every move in your browser with Stockfish 16, host Swiss and Arena tournaments, and train Maia 2 player clones.",
+          "author": {
+            "@type": "Person",
+            "name": "Omar Abd-Elrady",
+            "url": "https://github.com/omar-abdelrady63"
+          },
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD"
+          },
+          "featureList": [
+            "Real-time WebSocket multiplayer chess from 1 to 60 minutes",
+            "Unlimited browser-based Stockfish 16 WASM and server-pooled game analysis",
+            "Maia 2 neural player clone bots trained from CyChess, Lichess, Chess.com, or PGN archives",
+            "Automated Swiss and Arena tournaments with live standings and spectator mode",
+            "Six curated board themes and six custom vector piece sets"
+          ]
+        }
+      ]
+    }
+  </script>
   <script type="application/ld+json">
     {
       "@context": "https://schema.org",

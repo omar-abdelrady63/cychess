@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { SocketProvider } from './context/SocketContext';
@@ -9,6 +9,132 @@ import GameRejoinHandler from './components/GameRejoinHandler';
 import { NotificationProvider } from './context/NotificationContext';
 import Landing from './pages/Landing';
 import PrivateRoute from './components/PrivateRoute';
+import { DOCS_SECTIONS } from './config/docsContent';
+
+const SITE_URL = 'https://cychess.vercel.app';
+const INDEX_ROBOTS = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+const NOINDEX_ROBOTS = 'noindex, nofollow';
+
+const PUBLIC_ROUTE_META = {
+    '/': {
+        title: 'CyChess: Live Online Chess, Stockfish 16 Review and Maia 2 Clones',
+        description: 'Play free live chess from 1 to 60 minutes, grade every move in your browser with Stockfish 16, host Swiss and Arena tournaments, and train Maia 2 player clones.'
+    },
+    '/play-ai': {
+        title: 'Play vs AI and Maia 2 Player Clones — CyChess',
+        description: 'Spar against calibrated chess bots or train a custom Maia 2 player clone from CyChess, Lichess, Chess.com, or PGN archives.'
+    },
+    '/analysis': {
+        title: 'Free Stockfish 16 Chess Analysis Board — CyChess',
+        description: 'Analyze any PGN, FEN, or finished game move by move with Stockfish 16 directly in your browser with zero paywalls.'
+    },
+    '/docs': {
+        title: 'Documentation & Architecture Guide — CyChess',
+        description: 'Learn how CyChess multiplayer matchmaking, Swiss and Arena tournaments, Maia 2 player clones, and Stockfish 16 analysis work.'
+    },
+    '/privacy': {
+        title: 'Privacy Policy — CyChess',
+        description: 'Read how CyChess collects, stores, and protects account, game, and AI clone training data.'
+    },
+    '/terms': {
+        title: 'Terms of Service — CyChess',
+        description: 'Fair play, tournament rules, and service guidelines for using CyChess.'
+    },
+    '/terms-and-conditions': {
+        title: 'Terms and Conditions — CyChess',
+        description: 'General conditions for accessing and using the CyChess online chess platform.'
+    }
+};
+
+const PRIVATE_ROUTE_TITLES = [
+    ['/login', 'Sign In — CyChess'],
+    ['/register', 'Create Free Account — CyChess'],
+    ['/verify', 'Verify Email — CyChess'],
+    ['/dashboard/tournaments', 'Tournaments — CyChess'],
+    ['/dashboard/friends', 'Friends — CyChess'],
+    ['/dashboard/analysis', 'Analysis — CyChess'],
+    ['/dashboard/history', 'Game History — CyChess'],
+    ['/dashboard', 'Play Lobby — CyChess'],
+    ['/themes', 'Board Themes & Piece Sets — CyChess'],
+    ['/settings', 'Account Settings — CyChess'],
+    ['/pick-gender', 'Choose Avatar — CyChess'],
+    ['/profile/', 'Player Profile — CyChess'],
+    ['/game/', 'Live Chess Match — CyChess'],
+    ['/tournament/', 'Tournament — CyChess']
+];
+
+function setMetaTag(selector, attrName, attrValue, content) {
+    let el = document.head.querySelector(selector);
+    if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attrName, attrValue);
+        document.head.appendChild(el);
+    }
+    el.setAttribute('content', content);
+}
+
+function resolveRouteMeta(pathname) {
+    if (pathname.startsWith('/docs/')) {
+        const sectionId = pathname.slice('/docs/'.length);
+        const section = DOCS_SECTIONS.find((s) => s.id === sectionId);
+        if (section) {
+            return {
+                title: `${section.title} — CyChess Docs`,
+                description: section.summary,
+                canonical: `${SITE_URL}/docs/${section.id}`,
+                robots: INDEX_ROBOTS
+            };
+        }
+    }
+
+    if (PUBLIC_ROUTE_META[pathname]) {
+        const meta = PUBLIC_ROUTE_META[pathname];
+        return {
+            title: meta.title,
+            description: meta.description,
+            canonical: `${SITE_URL}${pathname === '/' ? '/' : pathname}`,
+            robots: INDEX_ROBOTS
+        };
+    }
+
+    const privateMatch = PRIVATE_ROUTE_TITLES.find(([prefix]) =>
+        prefix.endsWith('/') ? pathname.startsWith(prefix) : pathname === prefix
+    );
+    return {
+        title: privateMatch ? privateMatch[1] : 'Page Not Found — CyChess',
+        description: PUBLIC_ROUTE_META['/'].description,
+        canonical: `${SITE_URL}/`,
+        robots: NOINDEX_ROBOTS
+    };
+}
+
+const RouteMeta = () => {
+    const { pathname } = useLocation();
+
+    useEffect(() => {
+        if (typeof document === 'undefined') return;
+        const meta = resolveRouteMeta(pathname);
+        document.title = meta.title;
+        setMetaTag('meta[name="description"]', 'name', 'description', meta.description);
+        setMetaTag('meta[name="robots"]', 'name', 'robots', meta.robots);
+        setMetaTag('meta[property="og:title"]', 'property', 'og:title', meta.title);
+        setMetaTag('meta[property="og:description"]', 'property', 'og:description', meta.description);
+        setMetaTag('meta[property="og:url"]', 'property', 'og:url', meta.canonical);
+        setMetaTag('meta[name="twitter:title"]', 'name', 'twitter:title', meta.title);
+        setMetaTag('meta[name="twitter:description"]', 'name', 'twitter:description', meta.description);
+        setMetaTag('meta[name="twitter:url"]', 'name', 'twitter:url', meta.canonical);
+
+        let canonicalEl = document.head.querySelector('link[rel="canonical"]');
+        if (!canonicalEl) {
+            canonicalEl = document.createElement('link');
+            canonicalEl.setAttribute('rel', 'canonical');
+            document.head.appendChild(canonicalEl);
+        }
+        canonicalEl.setAttribute('href', meta.canonical);
+    }, [pathname]);
+
+    return null;
+};
 
 const MainLayout = lazy(() => import('./components/MainLayout'));
 
@@ -68,6 +194,7 @@ function App() {
             <ThemeProvider>
                 <SocketProvider>
                     <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                        <RouteMeta />
                         <NotificationProvider>
                             <a href="#main-content" className="skip-link">
                                 Skip to main content

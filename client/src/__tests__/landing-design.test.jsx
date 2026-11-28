@@ -224,12 +224,29 @@ describe('CyChess landing page design system compliance', () => {
         }
     });
 
-    it('includes Geist fonts, social tags, and FAQPage JSON-LD in index.html', () => {
+    it('includes Geist fonts, updated social/SEO tags, brand assets, and structured data', () => {
         const htmlPath = path.resolve(process.cwd(), 'index.html');
+        const publicDir = path.resolve(process.cwd(), 'public');
         const indexHtml = fs.readFileSync(htmlPath, 'utf8');
+
         expect(indexHtml).toContain('family=Geist:');
         expect(indexHtml).toContain('family=Geist+Mono:');
-        expect(indexHtml).toContain('og:image');
+        expect(indexHtml).toContain('rel="canonical"');
+        expect(indexHtml).toContain('https://cychess.vercel.app/og-image.png');
+        expect(indexHtml).toContain('og:image:width');
+        expect(indexHtml).toContain('og:image:height');
+        expect(indexHtml).toContain('apple-touch-icon.png');
+        expect(indexHtml).toContain('site.webmanifest');
         expect(indexHtml).toContain('"@type": "FAQPage"');
+        expect(indexHtml).toContain('"@type": "WebApplication"');
+        expect(indexHtml).not.toContain('cychessreal.jpg');
+
+        expect(fs.existsSync(path.join(publicDir, 'og-image.png'))).toBe(true);
+        expect(fs.existsSync(path.join(publicDir, 'apple-touch-icon.png'))).toBe(true);
+        expect(fs.existsSync(path.join(publicDir, 'icon-512.png'))).toBe(true);
+        expect(fs.existsSync(path.join(publicDir, 'robots.txt'))).toBe(true);
+        expect(fs.existsSync(path.join(publicDir, 'sitemap.xml'))).toBe(true);
+        expect(fs.existsSync(path.join(publicDir, 'site.webmanifest'))).toBe(true);
+        expect(fs.existsSync(path.join(publicDir, 'cychessreal.jpg'))).toBe(false);
     });
 });

@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+
+Disallow: /dashboard
+Disallow: /settings
+Disallow: /pick-gender
+Disallow: /verify
+Disallow: /game/
+Disallow: /tournament/
+Disallow: /api/
+
+Sitemap: https://cychess.vercel.app/sitemap.xml
