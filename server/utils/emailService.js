@@ -1,6 +1,6 @@
 const nodemailer = require('nodemailer');
 
-const REQUEST_TIMEOUT_MS = 10_000;
+const REQUEST_TIMEOUT_MS = 15_000;
 
 function escapeHtml(str) {
     return String(str ?? '')
@@ -28,6 +28,37 @@ function buildVerificationHtml(username, verificationCode) {
         <p style="color: #999; font-size: 12px;">CyChess - Online Chess Platform</p>
       </div>
     `;
+}
+
+async function sendViaWebhook(email, subject, html, webhookUrl) {
+    const resp = await fetch(webhookUrl, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        redirect: 'follow',
+        body: JSON.stringify({
+            secret: (process.env.MAIL_WEBHOOK_SECRET || '').trim(),
+            to: email,
+            subject,
+            html
+        }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    });
+
+    const bodyText = await resp.text().catch(() => '');
+    let parsed = null;
+    try {
+        parsed = bodyText ? JSON.parse(bodyText) : null;
+    } catch {
+        parsed = null;
+    }
+
+    if (!resp.ok || !parsed || parsed.ok !== true) {
+        console.error(`Error sending email via webhook (${resp.status}):`, bodyText.slice(0, 300));
+        return false;
+    }
+    return true;
 }
 
 async function sendViaBrevo(email, subject, html, apiKey) {
@@ -110,6 +141,13 @@ async function sendVerificationEmail(email, username, verificationCode) {
     const html = buildVerificationHtml(username, verificationCode);
 
     try {
+        const webhookUrl = (process.env.MAIL_WEBHOOK_URL || '').trim();
+        if (webhookUrl) {
+            const ok = await sendViaWebhook(email, subject, html, webhookUrl);
+            if (ok) console.log(`Verification email sent via webhook to ${email}`);
+            return ok;
+        }
+
         const brevoKey = (process.env.BREVO_API_KEY || '').trim();
         if (brevoKey) {
             const ok = await sendViaBrevo(email, subject, html, brevoKey);
