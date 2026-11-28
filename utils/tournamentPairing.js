@@ -13,39 +13,39 @@ function shuffleArray(array) {
     return shuffled;
 }
 
-async function getMatchHistory(tournamentId, participantId) {
+async function getTournamentOpponentMap(tournamentId) {
     const matches = await TournamentMatch.find({
         tournament_id: tournamentId,
-        $or: [
-            { white_participant: participantId },
-            { black_participant: participantId }
-        ]
-    }).populate('white_participant black_participant');
+        is_bye: false
+    }).select('white_participant black_participant');
 
-    const opponents = new Set();
-    matches.forEach(match => {
-        if (match.white_participant._id.toString() === participantId.toString()) {
-            if (match.black_participant) {
-                opponents.add(match.black_participant._id.toString());
-            }
-        } else {
-            opponents.add(match.white_participant._id.toString());
-        }
-    });
+    const opponentMap = new Map();
+    const addEdge = (a, b) => {
+        if (!a || !b) return;
+        const key = a.toString();
+        if (!opponentMap.has(key)) opponentMap.set(key, new Set());
+        opponentMap.get(key).add(b.toString());
+    };
 
-    return opponents;
+    for (const match of matches) {
+        addEdge(match.white_participant, match.black_participant);
+        addEdge(match.black_participant, match.white_participant);
+    }
+    return opponentMap;
 }
 
-async function pairPlayersForRound(tournamentId, roundNumber) {
+async function pairPlayersForRound(tournamentId, roundNumber, io = null) {
     try {
         const tournament = await Tournament.findById(tournamentId);
         if (!tournament) {
             throw new Error('Tournament not found');
         }
 
-        const participants = await TournamentParticipant.find({ tournament_id: tournamentId })
+        const rawParticipants = await TournamentParticipant.find({ tournament_id: tournamentId })
             .populate('user_id', 'username rating avatar')
             .sort({ total_points: -1, wins: -1 });
+
+        const participants = rawParticipants.filter((p) => Boolean(p.user_id));
 
         if (participants.length < 2) {
             throw new Error('Not enough participants to create pairings');
@@ -98,66 +98,35 @@ async function pairPlayersForRound(tournamentId, roundNumber) {
                         roundNumber,
                         shuffled[i],
                         shuffled[i + 1],
-                        tournament.time_control
+                        tournament.time_control,
+                        io
                     );
                     matches.push(match);
                 }
             }
         } else {
+            const unpaired = participants.filter(p => !paired.has(p._id.toString()));
+            const opponentMap = await getTournamentOpponentMap(tournamentId);
 
-            const availableParticipants = participants.filter(p => !paired.has(p._id.toString()));
+            while (unpaired.length >= 2) {
+                const player1 = unpaired.shift();
+                const opponents = opponentMap.get(player1._id.toString()) || new Set();
 
-            const pointGroups = {};
-            availableParticipants.forEach(p => {
-                const points = p.total_points;
-                if (!pointGroups[points]) {
-                    pointGroups[points] = [];
+                let player2Index = unpaired.findIndex(p => !opponents.has(p._id.toString()));
+                if (player2Index === -1) {
+                    player2Index = 0;
                 }
-                pointGroups[points].push(p);
-            });
 
-            const sortedPoints = Object.keys(pointGroups).sort((a, b) => parseFloat(b) - parseFloat(a));
-
-            for (const points of sortedPoints) {
-                const group = pointGroups[points];
-                const unpaired = group.filter(p => !paired.has(p._id.toString()));
-
-                while (unpaired.length >= 2) {
-                    const player1 = unpaired.shift();
-                    paired.add(player1._id.toString());
-
-                    const opponents = await getMatchHistory(tournamentId, player1._id);
-
-                    let player2 = null;
-                    let player2Index = -1;
-
-                    for (let i = 0; i < unpaired.length; i++) {
-                        if (!opponents.has(unpaired[i]._id.toString())) {
-                            player2 = unpaired[i];
-                            player2Index = i;
-                            break;
-                        }
-                    }
-
-                    if (!player2 && unpaired.length > 0) {
-                        player2 = unpaired[0];
-                        player2Index = 0;
-                    }
-
-                    if (player2) {
-                        unpaired.splice(player2Index, 1);
-                        paired.add(player2._id.toString());
-
-                        const match = await createMatch(
-                            tournamentId,
-                            roundNumber,
-                            player1,
-                            player2,
-                            tournament.time_control
-                        );
-                        matches.push(match);
-                    }
-                }
+                const [player2] = unpaired.splice(player2Index, 1);
+                const match = await createMatch(
+                    tournamentId,
+                    roundNumber,
+                    player1,
+                    player2,
+                    tournament.time_control,
+                    io
+                );
+                matches.push(match);
             }
         }
 
@@ -170,7 +139,7 @@ async function pairPlayersForRound(tournamentId, roundNumber) {
     }
 }
 
-async function createMatch(tournamentId, roundNumber, participant1, participant2, timeControl) {
+async function createMatch(tournamentId, roundNumber, participant1, participant2, timeControl, io = null) {
 
     const isPlayer1White = Math.random() < 0.5;
     const whiteParticipant = isPlayer1White ? participant1 : participant2;
@@ -187,6 +156,7 @@ async function createMatch(tournamentId, roundNumber, participant1, participant2
         last_move_time: new Date()
     });
     await game.save();
+    io?.scheduleClockTimeout?.(game);
 
     const tournamentMatch = new TournamentMatch({
         tournament_id: tournamentId,
@@ -198,33 +168,220 @@ async function createMatch(tournamentId, roundNumber, participant1, participant2
     });
     await tournamentMatch.save();
 
+    await tournamentMatch.populate([
+        { path: 'game_id', select: 'room_id' },
+        { path: 'white_participant', populate: { path: 'user_id', select: 'username rating avatar' } },
+        { path: 'black_participant', populate: { path: 'user_id', select: 'username rating avatar' } }
+    ]);
+
     return tournamentMatch;
+}
+
+// shortcut: in-memory arena locks and timers, move to Redis/shared queue for multi-instance deployments
+const arenaPairingLocks = new Set();
+const arenaEndTimers = new Map();
+
+function emitRoundMatchStarts(io, tournamentId, matches) {
+    if (!io) return;
+    for (const match of matches) {
+        if (match.is_bye || !match.game_id) continue;
+
+        const whiteUserId = match.white_participant?.user_id?._id || match.white_participant?.user_id;
+        if (whiteUserId) {
+            io.to(`user_${whiteUserId}`).emit('match_started', {
+                tournament_id: tournamentId,
+                room_id: match.game_id.room_id,
+                game_id: match.game_id._id,
+                role: 'white',
+                opponent: match.black_participant?.user_id
+            });
+        }
+
+        const blackUserId = match.black_participant?.user_id?._id || match.black_participant?.user_id;
+        if (blackUserId) {
+            io.to(`user_${blackUserId}`).emit('match_started', {
+                tournament_id: tournamentId,
+                room_id: match.game_id.room_id,
+                game_id: match.game_id._id,
+                role: 'black',
+                opponent: match.white_participant?.user_id
+            });
+        }
+    }
+}
+
+async function completeArenaIfExpired(tournament, io) {
+    if (
+        !tournament ||
+        tournament.format !== 'arena' ||
+        tournament.status !== 'active' ||
+        !tournament.ends_at ||
+        Date.now() < new Date(tournament.ends_at).getTime()
+    ) {
+        return false;
+    }
+
+    const key = tournament._id.toString();
+    const existingTimer = arenaEndTimers.get(key);
+    if (existingTimer) {
+        clearTimeout(existingTimer);
+        arenaEndTimers.delete(key);
+    }
+
+    const updated = await Tournament.findOneAndUpdate(
+        { _id: tournament._id, status: 'active' },
+        { $set: { status: 'completed', completed_at: new Date() } },
+        { new: true }
+    );
+    if (updated && io) {
+        io.to(`tournament_${key}`).emit('tournament_completed', { tournament_id: updated._id });
+    }
+    return true;
+}
+
+function scheduleArenaEnd(io, tournament) {
+    if (!tournament?._id) return;
+    const key = tournament._id.toString();
+    const existing = arenaEndTimers.get(key);
+    if (existing) {
+        clearTimeout(existing);
+        arenaEndTimers.delete(key);
+    }
+    if (tournament.format !== 'arena' || tournament.status !== 'active' || !tournament.ends_at) {
+        return;
+    }
+    const delayMs = Math.max(0, new Date(tournament.ends_at).getTime() - Date.now()) + 150;
+    const timer = setTimeout(() => {
+        arenaEndTimers.delete(key);
+        completeArenaIfExpired(tournament, io).catch((err) => console.error('Arena auto-end error:', err));
+    }, delayMs);
+    timer.unref?.();
+    arenaEndTimers.set(key, timer);
+}
+
+async function pairArenaPlayers(tournamentId, io) {
+    const key = tournamentId.toString();
+    if (arenaPairingLocks.has(key)) return [];
+    arenaPairingLocks.add(key);
+
+    try {
+        const tournament = await Tournament.findById(tournamentId);
+        if (!tournament || tournament.format !== 'arena' || tournament.status !== 'active') {
+            return [];
+        }
+        if (await completeArenaIfExpired(tournament, io)) {
+            return [];
+        }
+
+        const activeMatches = await TournamentMatch.find({
+            tournament_id: tournament._id,
+            status: { $in: ['pending', 'active'] }
+        })
+            .select('white_participant black_participant')
+            .lean();
+
+        const busyIds = new Set();
+        for (const m of activeMatches) {
+            if (m.white_participant) busyIds.add(m.white_participant.toString());
+            if (m.black_participant) busyIds.add(m.black_participant.toString());
+        }
+
+        const eligible = await TournamentParticipant.find({
+            tournament_id: tournament._id,
+            is_paused: { $ne: true }
+        })
+            .populate('user_id', 'username rating avatar')
+            .sort({ total_points: -1, wins: -1 });
+
+        const waiting = eligible.filter((p) => Boolean(p.user_id) && !busyIds.has(p._id.toString()));
+        const created = [];
+
+        while (waiting.length >= 2) {
+            const p1 = waiting.shift();
+            const lastOppId = p1.last_opponent?.toString();
+            let idx = lastOppId
+                ? waiting.findIndex((p) => p._id.toString() !== lastOppId)
+                : 0;
+            if (idx === -1) idx = 0;
+
+            const [p2] = waiting.splice(idx, 1);
+            const match = await createMatch(tournament._id, 1, p1, p2, tournament.time_control, io);
+            created.push(match);
+        }
+
+        if (io && created.length > 0) {
+            io.to(`tournament_${key}`).emit('tournament_round_started', {
+                tournament_id: tournament._id,
+                round_number: 1,
+                matches: created.map((m) => ({
+                    id: m._id,
+                    round_number: m.round_number,
+                    is_bye: m.is_bye
+                }))
+            });
+            emitRoundMatchStarts(io, tournament._id, created);
+        }
+
+        return created;
+    } catch (error) {
+        console.error('Error in pairArenaPlayers:', error);
+        throw error;
+    } finally {
+        arenaPairingLocks.delete(key);
+    }
 }
 
 async function updateTournamentStandings(gameId) {
     try {
-        const tournamentMatch = await TournamentMatch.findOne({ game_id: gameId })
-            .populate('white_participant black_participant tournament_id');
-
-        if (!tournamentMatch) {
-
-            return null;
-        }
-
         const game = await Game.findById(gameId);
         if (!game || game.status !== 'completed') {
             return null;
         }
 
-        tournamentMatch.status = 'completed';
-        tournamentMatch.result = game.result;
-        tournamentMatch.completed_at = new Date();
-        await tournamentMatch.save();
+        const tournamentMatch = await TournamentMatch.findOneAndUpdate(
+            { game_id: gameId, status: { $ne: 'completed' } },
+            {
+                $set: {
+                    status: 'completed',
+                    result: game.result,
+                    completed_at: new Date()
+                }
+            },
+            { new: true }
+        ).populate('white_participant black_participant tournament_id');
+
+        if (!tournamentMatch) {
+            return null;
+        }
 
         const whiteParticipant = tournamentMatch.white_participant;
         const blackParticipant = tournamentMatch.black_participant;
+        const isArena = tournamentMatch.tournament_id?.format === 'arena';
 
-        if (game.result === 'white_win') {
+        if (isArena) {
+            if (game.result === 'white_win') {
+                whiteParticipant.total_points += (whiteParticipant.streak || 0) >= 2 ? 4 : 2;
+                whiteParticipant.wins += 1;
+                whiteParticipant.streak = (whiteParticipant.streak || 0) + 1;
+                blackParticipant.losses += 1;
+                blackParticipant.streak = 0;
+            } else if (game.result === 'black_win') {
+                blackParticipant.total_points += (blackParticipant.streak || 0) >= 2 ? 4 : 2;
+                blackParticipant.wins += 1;
+                blackParticipant.streak = (blackParticipant.streak || 0) + 1;
+                whiteParticipant.losses += 1;
+                whiteParticipant.streak = 0;
+            } else if (game.result === 'draw') {
+                whiteParticipant.total_points += (whiteParticipant.streak || 0) >= 2 ? 2 : 1;
+                blackParticipant.total_points += (blackParticipant.streak || 0) >= 2 ? 2 : 1;
+                whiteParticipant.draws += 1;
+                blackParticipant.draws += 1;
+                whiteParticipant.streak = 0;
+                blackParticipant.streak = 0;
+            }
+            whiteParticipant.last_opponent = blackParticipant._id;
+            blackParticipant.last_opponent = whiteParticipant._id;
+        } else if (game.result === 'white_win') {
             whiteParticipant.total_points += 1;
             whiteParticipant.wins += 1;
             blackParticipant.losses += 1;
@@ -239,14 +396,16 @@ async function updateTournamentStandings(gameId) {
             blackParticipant.draws += 1;
         }
 
-        await whiteParticipant.save();
-        await blackParticipant.save();
+        await Promise.all([whiteParticipant.save(), blackParticipant.save()]);
 
         console.log(`✓ Updated tournament standings for match ${tournamentMatch._id}`);
 
         return {
             tournamentId: tournamentMatch.tournament_id._id,
             matchId: tournamentMatch._id,
+            format: isArena ? 'arena' : 'swiss',
+            endsAt: tournamentMatch.tournament_id?.ends_at || null,
+            isRanked: tournamentMatch.tournament_id?.is_ranked !== false,
             whiteParticipant,
             blackParticipant
         };
@@ -263,11 +422,15 @@ async function isRoundComplete(tournamentId, roundNumber) {
         round_number: roundNumber
     });
 
-    return matches.every(match => match.status === 'completed');
+    return matches.length > 0 && matches.every(match => match.status === 'completed');
 }
 
 module.exports = {
     pairPlayersForRound,
+    pairArenaPlayers,
+    completeArenaIfExpired,
+    scheduleArenaEnd,
+    emitRoundMatchStarts,
     updateTournamentStandings,
     isRoundComplete
 };

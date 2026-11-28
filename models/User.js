@@ -1,11 +1,12 @@
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
+const { escapeRegex } = require('../utils/text');
 
 const userSchema = new mongoose.Schema({
     username: {
         type: String,
         required: true,
-        index: true,
         trim: true
     },
     discriminator: {
@@ -34,6 +35,11 @@ const userSchema = new mongoose.Schema({
         type: String,
         default: ''
     },
+    gender: {
+        type: String,
+        enum: ['male', 'female', null],
+        default: null
+    },
     game_stats: {
         wins: { type: Number, default: 0 },
         losses: { type: Number, default: 0 },
@@ -46,6 +52,9 @@ const userSchema = new mongoose.Schema({
     },
     verification_code: {
         type: String
+    },
+    verification_code_expires: {
+        type: Date
     },
     status: {
         type: String,
@@ -67,6 +76,7 @@ const userSchema = new mongoose.Schema({
 });
 
 userSchema.index({ username: 1, discriminator: 1 }, { unique: true });
+userSchema.index({ username: 1 }, { collation: { locale: 'en', strength: 2 } });
 
 userSchema.virtual('full_name').get(function () {
     return `${this.username}#${this.discriminator}`;
@@ -85,8 +95,31 @@ userSchema.methods.checkPassword = async function (password) {
 };
 
 userSchema.methods.generateVerificationCode = function () {
-    this.verification_code = Math.floor(100000 + Math.random() * 900000).toString();
+    this.verification_code = crypto.randomInt(100000, 1000000).toString();
+    this.verification_code_expires = new Date(Date.now() + 24 * 60 * 60 * 1000);
     return this.verification_code;
+};
+
+userSchema.statics.findByIdentifier = function (raw) {
+    const clean = typeof raw === 'string' ? raw.trim() : '';
+    if (!clean) return Promise.resolve(null);
+    if (mongoose.Types.ObjectId.isValid(clean) && /^[0-9a-fA-F]{24}$/.test(clean)) {
+        return this.findById(clean);
+    }
+    const hashIdx = clean.lastIndexOf('#');
+    if (hashIdx > 0) {
+        const username = clean.slice(0, hashIdx).trim();
+        const discriminator = clean.slice(hashIdx + 1).trim();
+        if (username && /^[a-zA-Z0-9]{6}$/.test(discriminator)) {
+            return this.findOne({
+                username: { $regex: new RegExp(`^${escapeRegex(username)}$`, 'i') },
+                discriminator
+            });
+        }
+    }
+    return this.findOne({
+        username: { $regex: new RegExp(`^${escapeRegex(clean)}$`, 'i') }
+    });
 };
 
 userSchema.statics.generateDiscriminator = async function (username) {
@@ -98,7 +131,7 @@ userSchema.statics.generateDiscriminator = async function (username) {
     do {
         discriminator = '';
         for (let i = 0; i < 6; i++) {
-            discriminator += chars.charAt(Math.floor(Math.random() * chars.length));
+            discriminator += chars.charAt(crypto.randomInt(0, chars.length));
         }
         attempts++;
 
@@ -113,15 +146,16 @@ userSchema.statics.generateDiscriminator = async function (username) {
 userSchema.methods.getFriends = async function () {
     const FriendRequest = mongoose.models.FriendRequest || mongoose.model('FriendRequest');
 
-    const sent = await FriendRequest.find({
-        sender: this._id,
-        status: 'accepted'
-    }).populate('receiver', 'username discriminator avatar is_online rating');
-
-    const received = await FriendRequest.find({
-        receiver: this._id,
-        status: 'accepted'
-    }).populate('sender', 'username discriminator avatar is_online rating');
+    const [sent, received] = await Promise.all([
+        FriendRequest.find({
+            sender: this._id,
+            status: 'accepted'
+        }).populate('receiver', 'username discriminator avatar status rating'),
+        FriendRequest.find({
+            receiver: this._id,
+            status: 'accepted'
+        }).populate('sender', 'username discriminator avatar status rating')
+    ]);
 
     const friends = [
         ...sent.map(req => req.receiver),

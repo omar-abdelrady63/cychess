@@ -4,30 +4,33 @@ const auth = require('../middleware/auth');
 const User = require('../models/User');
 const Game = require('../models/Game');
 const FriendRequest = require('../models/FriendRequest');
+const { escapeRegex, extractPgnTag } = require('../utils/text');
 
 router.get('/:username', auth, async (req, res) => {
     try {
-        const user = await User.findOne({
-            username: { $regex: new RegExp(`^${req.params.username}$`, 'i') }
-        }).select('-password_hash -verification_code -email');
+        const user = await User.findByIdentifier(req.params.username)
+            .select('-password_hash -verification_code -email')
+            .lean();
 
         if (!user) {
             return res.status(404).json({ error: 'User not found' });
         }
 
-        let friendStatus = 'none'; 
-        if (req.userId !== user._id.toString()) {
+        let friendStatus = 'none';
+        const viewerId = req.userId.toString();
+        if (viewerId !== user._id.toString()) {
             const friendRequest = await FriendRequest.findOne({
+                status: { $in: ['pending', 'accepted'] },
                 $or: [
                     { sender: req.userId, receiver: user._id },
                     { sender: user._id, receiver: req.userId }
                 ]
-            });
+            }).lean();
 
             if (friendRequest) {
                 if (friendRequest.status === 'accepted') {
                     friendStatus = 'friends';
-                } else if (friendRequest.sender.toString() === req.userId) {
+                } else if (friendRequest.sender.toString() === viewerId) {
                     friendStatus = 'sent';
                 } else {
                     friendStatus = 'received';
@@ -52,7 +55,7 @@ router.get('/:username', auth, async (req, res) => {
                 avatar: user.avatar,
                 rating: user.rating,
                 created_at: user.created_at,
-                is_online: user.is_online,
+                is_online: user.status === 'online' || user.status === 'in_game' || user.status === 'spectating',
                 last_seen: user.last_seen,
                 stats
             },
@@ -67,15 +70,15 @@ router.get('/:username', auth, async (req, res) => {
 
 router.get('/:username/history', auth, async (req, res) => {
     try {
-        const user = await User.findOne({
-            username: { $regex: new RegExp(`^${req.params.username}$`, 'i') }
-        });
+        const user = await User.findByIdentifier(req.params.username)
+            .select('_id')
+            .lean();
 
         if (!user) {
             return res.status(404).json({ error: 'User not found' });
         }
 
-        const page = parseInt(req.query.page) || 1;
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
         const limit = 20;
         const skip = (page - 1) * limit;
 
@@ -87,18 +90,24 @@ router.get('/:username/history', auth, async (req, res) => {
             status: 'completed'
         };
 
-        const total = await Game.countDocuments(query);
-        const games = await Game.find(query)
-            .sort({ completed_at: -1 })
-            .skip(skip)
-            .limit(limit)
-            .populate('white_player', 'username rating avatar')
-            .populate('black_player', 'username rating avatar');
+        const [total, games] = await Promise.all([
+            Game.countDocuments(query),
+            Game.find(query)
+                .sort({ completed_at: -1 })
+                .skip(skip)
+                .limit(limit)
+                .select('room_id white_player black_player status result termination_reason pgn completed_at created_at moves.san')
+                .populate('white_player', 'username discriminator rating avatar')
+                .populate('black_player', 'username discriminator rating avatar')
+                .lean()
+        ]);
 
         const history = games.map(game => {
             const isWhite = game.white_player && game.white_player._id.toString() === user._id.toString();
             const playerColor = isWhite ? 'white' : 'black';
             const opponent = isWhite ? game.black_player : game.white_player;
+            const isAi = !opponent;
+            const aiName = isAi ? (extractPgnTag(game.pgn, isWhite ? 'Black' : 'White') || 'AI') : null;
 
             let result = 'draw';
             if (game.result === 'white_win') {
@@ -111,9 +120,11 @@ router.get('/:username/history', auth, async (req, res) => {
                 id: game._id,
                 room_id: game.room_id,
                 date: game.completed_at || game.created_at,
+                is_ai: isAi,
                 opponent: {
-                    username: opponent ? opponent.username : 'Unknown',
-                    rating: opponent ? opponent.rating : '?',
+                    username: opponent ? opponent.username : aiName,
+                    discriminator: opponent ? opponent.discriminator : null,
+                    rating: opponent ? opponent.rating : (isAi ? 'AI' : '?'),
                     avatar: opponent ? opponent.avatar : ''
                 },
                 result,
@@ -140,9 +151,7 @@ router.get('/:username/history', auth, async (req, res) => {
 
 router.get('/:username/friends', auth, async (req, res) => {
     try {
-        const user = await User.findOne({
-            username: { $regex: new RegExp(`^${req.params.username}$`, 'i') }
-        });
+        const user = await User.findByIdentifier(req.params.username);
 
         if (!user) {
             return res.status(404).json({ error: 'User not found' });
@@ -152,6 +161,7 @@ router.get('/:username/friends', auth, async (req, res) => {
 
         const friendsList = friends.map(f => ({
             username: f.username,
+            discriminator: f.discriminator,
             avatar: f.avatar,
             rating: f.rating,
             is_online: f.is_online
