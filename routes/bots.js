@@ -9,7 +9,17 @@ const User = require('../models/User');
 const Game = require('../models/Game');
 const { escapeRegex } = require('../utils/text');
 
-const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://localhost:8000';
+const streamlitCookies = new Map();
+let cachedStreamlitPrefix = null;
+let cachedStreamlitOrigin = '';
+
+function getAiBaseConfig() {
+    const raw = (process.env.AI_SERVICE_URL || 'http://localhost:8000').trim().replace(/\/+$/, '');
+    const isRemote = /^https:\/\//i.test(raw);
+    const isStreamlit = /\.streamlit\.app(\/|$)/i.test(raw);
+    const originBase = isStreamlit ? raw.replace(/\/~\/\+$/, '') : raw;
+    return { raw, originBase, isRemote, isStreamlit };
+}
 
 function aiHeaders(json = false) {
     const headers = json ? { 'Content-Type': 'application/json' } : {};
@@ -17,6 +27,134 @@ function aiHeaders(json = false) {
         headers['X-Internal-Token'] = process.env.AI_INTERNAL_TOKEN;
     }
     return headers;
+}
+
+function storeCookies(hostname, res) {
+    const setCookies = typeof res.headers?.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
+    if (!setCookies.length) return;
+    let jar = streamlitCookies.get(hostname);
+    if (!jar) {
+        jar = new Map();
+        streamlitCookies.set(hostname, jar);
+    }
+    for (const rawCookie of setCookies) {
+        const pair = String(rawCookie).split(';')[0];
+        const eqIdx = pair.indexOf('=');
+        if (eqIdx > 0) {
+            jar.set(pair.slice(0, eqIdx).trim(), pair.slice(eqIdx + 1).trim());
+        }
+    }
+}
+
+function buildCookieHeader(hostname) {
+    const jar = streamlitCookies.get(hostname);
+    if (!jar || jar.size === 0) return '';
+    return Array.from(jar.entries()).map(([k, v]) => `${k}=${v}`).join('; ');
+}
+
+async function fetchWithCookies(targetUrl, init, timeoutMs, replayed = false) {
+    const signal = AbortSignal.timeout(timeoutMs);
+    let currentUrl = targetUrl;
+    let method = init.method || 'GET';
+    let body = init.body;
+
+    for (let hop = 0; hop < 6; hop += 1) {
+        const parsed = new URL(currentUrl);
+        const headers = { ...(init.headers || {}) };
+        const cookieStr = buildCookieHeader(parsed.hostname);
+        if (cookieStr) headers.Cookie = cookieStr;
+
+        const res = await fetch(currentUrl, {
+            method,
+            headers,
+            body,
+            redirect: 'manual',
+            signal
+        });
+        storeCookies(parsed.hostname, res);
+
+        if (res.status >= 301 && res.status <= 308) {
+            const loc = res.headers?.get?.('location');
+            if (!loc) return res;
+            const nextUrl = new URL(loc, currentUrl).toString();
+            if ((init.method === 'POST' || init.method === 'DELETE') && !replayed && (res.status === 301 || res.status === 302 || res.status === 303)) {
+                await fetchWithCookies(nextUrl, { method: 'GET', headers: {} }, timeoutMs, true);
+                return fetchWithCookies(targetUrl, init, timeoutMs, true);
+            }
+            if (res.status === 301 || res.status === 302 || res.status === 303) {
+                method = 'GET';
+                body = undefined;
+            }
+            currentUrl = nextUrl;
+            continue;
+        }
+        return res;
+    }
+    throw new Error('Too many redirects from AI service');
+}
+
+async function resolveStreamlitPrefix(originBase, timeoutMs) {
+    if (cachedStreamlitOrigin !== originBase) {
+        cachedStreamlitOrigin = originBase;
+        cachedStreamlitPrefix = null;
+    }
+    if (cachedStreamlitPrefix !== null) return cachedStreamlitPrefix;
+    for (const prefix of ['/~/+', '']) {
+        try {
+            const res = await fetchWithCookies(`${originBase}${prefix}/health`, { method: 'GET', headers: aiHeaders() }, timeoutMs);
+            const ct = res.headers?.get?.('content-type') || '';
+            if (res.ok && !ct.includes('text/html')) {
+                const data = await res.clone().json().catch(() => null);
+                if (data?.status === 'ok') {
+                    cachedStreamlitPrefix = prefix;
+                    return prefix;
+                }
+            }
+        } catch {
+            // Try next prefix
+        }
+    }
+    return '/~/+';
+}
+
+async function aiFetch(subpath, { method = 'GET', json = false, body, timeoutMs } = {}) {
+    const { raw, originBase, isRemote, isStreamlit } = getAiBaseConfig();
+    const effectiveTimeout = timeoutMs ?? (isRemote ? 15000 : 5000);
+    const init = {
+        method,
+        headers: aiHeaders(json),
+        ...(body !== undefined ? { body } : {})
+    };
+    if (!isStreamlit) {
+        return fetch(`${raw}${subpath}`, {
+            ...init,
+            signal: AbortSignal.timeout(effectiveTimeout)
+        });
+    }
+    if (subpath === '/health' && (cachedStreamlitOrigin !== originBase || cachedStreamlitPrefix === null)) {
+        cachedStreamlitOrigin = originBase;
+        cachedStreamlitPrefix = null;
+        let lastRes = null;
+        for (const prefix of ['/~/+', '']) {
+            try {
+                const res = await fetchWithCookies(`${originBase}${prefix}/health`, init, effectiveTimeout);
+                lastRes = res;
+                const ct = res.headers?.get?.('content-type') || '';
+                if (res.ok && !ct.includes('text/html')) {
+                    const data = await res.clone().json().catch(() => null);
+                    if (data?.status === 'ok') {
+                        cachedStreamlitPrefix = prefix;
+                        return res;
+                    }
+                }
+            } catch {
+                // Try next prefix
+            }
+        }
+        if (lastRes) return lastRes;
+    }
+    const prefix = await resolveStreamlitPrefix(originBase, effectiveTimeout);
+    return fetchWithCookies(`${originBase}${prefix}${subpath}`, init, effectiveTimeout);
 }
 
 function canAccessBot(bot, userId) {
@@ -68,9 +206,9 @@ async function extractCyChessGamesForUsername(username, maxGames = 300) {
 
 async function checkAiHealth() {
     try {
-        const resp = await fetch(`${AI_SERVICE_URL}/health`, {
-            headers: aiHeaders(),
-            signal: AbortSignal.timeout(1500)
+        const { isRemote } = getAiBaseConfig();
+        const resp = await aiFetch('/health', {
+            timeoutMs: isRemote ? 10000 : 1500
         });
         if (!resp.ok) return false;
         const data = await resp.json();
@@ -84,9 +222,9 @@ async function syncBotStatusFromAi(bot) {
     if (!bot || bot.status !== 'training') return bot;
     const hadReadyProfile = Boolean((bot.games_analyzed?.total || 0) > 0);
     try {
-        const resp = await fetch(`${AI_SERVICE_URL}/jobs/${bot.ai_artifact_id}`, {
-            headers: aiHeaders(),
-            signal: AbortSignal.timeout(5000)
+        const { isRemote } = getAiBaseConfig();
+        const resp = await aiFetch(`/jobs/${bot.ai_artifact_id}`, {
+            timeoutMs: isRemote ? 15000 : 5000
         });
         if (resp.status === 404) {
             if (hadReadyProfile) {
@@ -287,10 +425,11 @@ router.post('/train', auth, async (req, res) => {
         await bot.save();
 
         try {
-            const aiResp = await fetch(`${AI_SERVICE_URL}/jobs/train`, {
+            const { isRemote } = getAiBaseConfig();
+            const aiResp = await aiFetch('/jobs/train', {
                 method: 'POST',
-                headers: aiHeaders(true),
-                signal: AbortSignal.timeout(15000),
+                json: true,
+                timeoutMs: isRemote ? 60000 : 15000,
                 body: JSON.stringify({
                     artifact_id: artifactId,
                     bot_name: bot.bot_name,
@@ -377,10 +516,11 @@ router.post('/:botId/retrain', auth, async (req, res) => {
         }
 
         try {
-            const aiResp = await fetch(`${AI_SERVICE_URL}/jobs/train`, {
+            const { isRemote } = getAiBaseConfig();
+            const aiResp = await aiFetch('/jobs/train', {
                 method: 'POST',
-                headers: aiHeaders(true),
-                signal: AbortSignal.timeout(15000),
+                json: true,
+                timeoutMs: isRemote ? 60000 : 15000,
                 body: JSON.stringify({
                     artifact_id: bot.ai_artifact_id,
                     bot_name: bot.bot_name,
@@ -434,14 +574,27 @@ router.post('/:botId/move', optionalAuth, async (req, res) => {
             return res.status(400).json({ error: 'FEN is required' });
         }
 
-        const aiResp = await fetch(`${AI_SERVICE_URL}/bots/${bot.ai_artifact_id}/move`, {
+        const { isRemote } = getAiBaseConfig();
+        const aiResp = await aiFetch(`/bots/${bot.ai_artifact_id}/move`, {
             method: 'POST',
-            headers: aiHeaders(true),
-            signal: AbortSignal.timeout(15000),
+            json: true,
+            timeoutMs: isRemote ? 60000 : 15000,
             body: JSON.stringify({
                 fen,
                 moves_uci: Array.isArray(moves_uci) ? moves_uci : [],
-                opponent_elo: parseInt(opponent_elo, 10) || 1200
+                opponent_elo: parseInt(opponent_elo, 10) || 1200,
+                profile_fallback: {
+                    artifact_id: bot.ai_artifact_id,
+                    bot_name: bot.bot_name,
+                    estimated_rating: bot.estimated_rating,
+                    archetype: bot.archetype,
+                    style_summary: bot.style_summary,
+                    style_dna: bot.style_dna,
+                    skill_profile: bot.skill_profile,
+                    openings: bot.openings,
+                    persona_lines: bot.persona_lines,
+                    raw_features: bot.raw_features
+                }
             })
         });
 
@@ -479,10 +632,10 @@ router.delete('/:botId', auth, async (req, res) => {
         }
 
         try {
-            await fetch(`${AI_SERVICE_URL}/bots/${bot.ai_artifact_id}`, {
+            const { isRemote } = getAiBaseConfig();
+            await aiFetch(`/bots/${bot.ai_artifact_id}`, {
                 method: 'DELETE',
-                headers: aiHeaders(),
-                signal: AbortSignal.timeout(5000)
+                timeoutMs: isRemote ? 10000 : 5000
             });
         } catch {
             // Proceed with DB deletion even if AI service is temporarily unreachable
