@@ -10,3 +10,5 @@ numpy>=1.26.0
 maia2
 streamlit>=1.40.0
 pytest>=8.2.0
+tqdm
+pyzstd
