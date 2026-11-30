@@ -17,8 +17,11 @@ import {
     Settings,
     Bell,
     LogOut,
-    ChevronRight
+    ChevronRight,
+    Star
 } from 'lucide-react';
+
+const GITHUB_REPO_URL = 'https://github.com/omar-abdelrady63/cychess';
 
 const Sidebar = () => {
     const { user, logout } = useAuth();
@@ -120,6 +123,15 @@ const Sidebar = () => {
 
                 <div className="pt-4 border-t border-[var(--sidebar-border)] space-y-1">
                     {prefItems.map(renderNavLink)}
+                    <a
+                        href={GITHUB_REPO_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-3 px-3 min-h-[40px] rounded-lg text-sm font-medium text-primary border border-[var(--accent-border)] bg-[var(--accent-soft)] hover:opacity-90 transition-opacity"
+                    >
+                        <Star size={18} aria-hidden="true" className="shrink-0" />
+                        <span className="truncate">Star on GitHub</span>
+                    </a>
                 </div>
             </nav>
 

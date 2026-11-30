@@ -12,8 +12,11 @@ import {
     PhRobot,
     PhChartLineUp,
     PhCaretRight,
-    PhCheckCircle
+    PhCheckCircle,
+    PhStar
 } from '../components/PhosphorIcons';
+
+const GITHUB_REPO_URL = 'https://github.com/omar-abdelrady63/cychess';
 
 const INITIAL_PREVIEW_FEN = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3';
 
@@ -256,8 +259,8 @@ const Landing = () => {
     const [lastMoveSan, setLastMoveSan] = useState('');
 
     const isRegisteredUser = isAuthenticated && !user?.isGuest;
-    const primaryCtaTo = isRegisteredUser ? '/dashboard' : '/register';
-    const primaryCtaLabel = isRegisteredUser ? 'Open play lobby' : 'Create free account';
+    const secondaryCtaTo = isRegisteredUser ? '/dashboard' : '/register';
+    const secondaryCtaLabel = isRegisteredUser ? 'Open play lobby' : 'Create free account';
 
     const handleExplore = () => {
         loginAsGuest();
@@ -357,12 +360,18 @@ const Landing = () => {
                         </p>
 
                         <div className="flex flex-col items-start gap-2">
-                            <Link to={primaryCtaTo} className="lp-btn-primary button-md">
-                                <span>{primaryCtaLabel}</span>
+                            <a
+                                href={GITHUB_REPO_URL}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="lp-btn-primary button-md"
+                            >
+                                <PhStar size={18} />
+                                <span>Star on GitHub</span>
                                 <PhArrowRight size={18} />
-                            </Link>
+                            </a>
                             <p className="caption-2 text-muted-foreground">
-                                Free forever · No credit card · Unlimited browser review
+                                Open source on GitHub · Free forever · Unlimited browser review
                             </p>
                         </div>
 
@@ -645,28 +654,42 @@ const Landing = () => {
                         </h2>
 
                         <div className="flex flex-col items-start lg:items-center gap-3">
-                            <Link to={primaryCtaTo} className="lp-btn-primary button-md">
-                                <span>{primaryCtaLabel}</span>
+                            <a
+                                href={GITHUB_REPO_URL}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="lp-btn-primary button-md"
+                            >
+                                <PhStar size={18} />
+                                <span>Star on GitHub</span>
                                 <PhArrowRight size={18} />
-                            </Link>
+                            </a>
 
-                            {!isRegisteredUser && (
-                                <div className="flex flex-wrap items-center gap-4 caption-2 text-muted-foreground">
-                                    <button
-                                        type="button"
-                                        onClick={handleExplore}
-                                        className="underline hover:text-foreground transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer"
-                                    >
-                                        Or open guest lobby first
-                                    </button>
-                                    <Link
-                                        to="/login"
-                                        className="underline hover:text-foreground transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                                    >
-                                        Already registered? Sign in
-                                    </Link>
-                                </div>
-                            )}
+                            <div className="flex flex-wrap items-center gap-4 caption-2 text-muted-foreground">
+                                <Link
+                                    to={secondaryCtaTo}
+                                    className="underline hover:text-foreground transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                                >
+                                    {secondaryCtaLabel}
+                                </Link>
+                                {!isRegisteredUser && (
+                                    <>
+                                        <button
+                                            type="button"
+                                            onClick={handleExplore}
+                                            className="underline hover:text-foreground transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer"
+                                        >
+                                            Or open guest lobby first
+                                        </button>
+                                        <Link
+                                            to="/login"
+                                            className="underline hover:text-foreground transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                                        >
+                                            Already registered? Sign in
+                                        </Link>
+                                    </>
+                                )}
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -689,6 +712,14 @@ const Landing = () => {
                         </p>
 
                         <nav aria-label="Footer" className="flex flex-wrap items-center gap-6 caption-2 text-muted-foreground">
+                            <a
+                                href={GITHUB_REPO_URL}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="hover:text-foreground transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                            >
+                                GitHub
+                            </a>
                             <Link to="/play-ai" className="hover:text-foreground transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]">
                                 Play vs AI
                             </Link>
