@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -39,6 +39,7 @@ class MoveRequest(BaseModel):
     fen: str
     moves_uci: list[str] = Field(default_factory=list)
     opponent_elo: int = 1200
+    profile_fallback: dict[str, Any] | None = None
 
 
 _JOBS_LOCK = threading.Lock()
@@ -187,28 +188,22 @@ def _run_training_pipeline(artifact_id: str, req: TrainRequest) -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    try:
-        Maia2Manager.get_instance().ensure_loaded()
-    except Exception as exc:
-        print(f"[ai-service] Deferred Maia-2 load error: {exc}")
+    def _warmup_maia2() -> None:
+        try:
+            Maia2Manager.get_instance().ensure_loaded()
+        except Exception as exc:
+            print(f"[ai-service] Deferred Maia-2 load error: {exc}")
+
+    threading.Thread(target=_warmup_maia2, daemon=True).start()
     yield
     get_cache().shutdown()
     _EXECUTOR.shutdown(wait=False)
 
 
-app = FastAPI(title="CyChess Player-Clone AI Service", version="1.0.0", lifespan=lifespan)
+api_router = APIRouter()
 
 
-@app.middleware("http")
-async def verify_internal_token(request: Request, call_next):
-    if AI_INTERNAL_TOKEN and request.url.path != "/health":
-        supplied = request.headers.get("x-internal-token", "")
-        if not hmac.compare_digest(supplied, AI_INTERNAL_TOKEN):
-            return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
-    return await call_next(request)
-
-
-@app.get("/health")
+@api_router.get("/health")
 def health() -> dict[str, Any]:
     mgr = Maia2Manager.get_instance()
     return {
@@ -219,7 +214,7 @@ def health() -> dict[str, Any]:
     }
 
 
-@app.post("/jobs/train")
+@api_router.post("/jobs/train")
 def start_training_job(req: TrainRequest) -> dict[str, Any]:
     has_source = any(
         [
@@ -249,7 +244,7 @@ def start_training_job(req: TrainRequest) -> dict[str, Any]:
     return {"artifact_id": artifact_id, "status": "training"}
 
 
-@app.get("/jobs/{artifact_id}")
+@api_router.get("/jobs/{artifact_id}")
 def get_job_status(artifact_id: str) -> dict[str, Any]:
     bot_dir = _safe_bot_dir(artifact_id)
     with _JOBS_LOCK:
@@ -286,7 +281,7 @@ def get_job_status(artifact_id: str) -> dict[str, Any]:
     raise HTTPException(status_code=404, detail="Training job not found.")
 
 
-@app.get("/bots/{artifact_id}")
+@api_router.get("/bots/{artifact_id}")
 def get_bot_profile(artifact_id: str) -> dict[str, Any]:
     bot_dir = _safe_bot_dir(artifact_id)
     profile_file = bot_dir / "profile.json"
@@ -295,9 +290,13 @@ def get_bot_profile(artifact_id: str) -> dict[str, Any]:
     return json.loads(profile_file.read_text(encoding="utf-8"))
 
 
-@app.post("/bots/{artifact_id}/move")
+@api_router.post("/bots/{artifact_id}/move")
 def get_bot_move(artifact_id: str, req: MoveRequest) -> dict[str, Any]:
-    _safe_bot_dir(artifact_id)
+    bot_dir = _safe_bot_dir(artifact_id)
+    profile_path = bot_dir / "profile.json"
+    if not profile_path.is_file() and isinstance(req.profile_fallback, dict):
+        bot_dir.mkdir(parents=True, exist_ok=True)
+        _atomic_write_text(profile_path, json.dumps(req.profile_fallback, indent=2))
     try:
         return predict_bot_move(
             artifact_id=artifact_id,
@@ -313,7 +312,7 @@ def get_bot_move(artifact_id: str, req: MoveRequest) -> dict[str, Any]:
         raise HTTPException(status_code=500, detail=f"Move generation failed: {exc}")
 
 
-@app.delete("/bots/{artifact_id}")
+@api_router.delete("/bots/{artifact_id}")
 def delete_bot_artifact(artifact_id: str) -> dict[str, Any]:
     bot_dir = _safe_bot_dir(artifact_id)
     with _JOBS_LOCK:
@@ -322,3 +321,23 @@ def delete_bot_artifact(artifact_id: str) -> dict[str, Any]:
     if bot_dir.is_dir():
         shutil.rmtree(bot_dir, ignore_errors=True)
     return {"success": True, "artifact_id": artifact_id}
+
+
+def register_api(target_app: FastAPI) -> None:
+    @target_app.middleware("http")
+    async def verify_internal_token(request: Request, call_next):
+        token = os.getenv("AI_INTERNAL_TOKEN", AI_INTERNAL_TOKEN).strip()
+        path = request.url.path
+        protected = path.startswith(("/jobs", "/bots", "/~/+/jobs", "/~/+/bots"))
+        if token and protected:
+            supplied = request.headers.get("x-internal-token", "")
+            if not hmac.compare_digest(supplied, token):
+                return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
+        return await call_next(request)
+
+    target_app.include_router(api_router)
+    target_app.include_router(api_router, prefix="/~/+", include_in_schema=False)
+
+
+app = FastAPI(title="CyChess Player-Clone AI Service", version="1.0.0", lifespan=lifespan)
+register_api(app)
