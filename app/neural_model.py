@@ -84,6 +84,8 @@ class Maia2Manager:
                 device=DEVICE,
                 save_root=str(MAIA2_DIR),
             )
+            if isinstance(loaded, nn.DataParallel):
+                loaded = loaded.module
             loaded.eval()
             for p in loaded.parameters():
                 p.requires_grad_(False)
