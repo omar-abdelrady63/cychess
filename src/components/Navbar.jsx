@@ -7,8 +7,11 @@ import {
     PhBookOpen,
     PhRobot,
     PhSignOut,
-    PhArrowRight
+    PhArrowRight,
+    PhStar
 } from './PhosphorIcons';
+
+const GITHUB_REPO_URL = 'https://github.com/omar-abdelrady63/cychess';
 
 const Navbar = () => {
     const { user, isAuthenticated, logout } = useAuth();
@@ -149,7 +152,7 @@ const Navbar = () => {
                                     Sign in
                                 </Link>
                             )}
-                            <Link to="/dashboard" className="lp-btn-primary button-sm">
+                            <Link to="/dashboard" className="lp-btn-secondary button-sm">
                                 <span>Open play lobby</span>
                                 <PhArrowRight size={16} />
                             </Link>
@@ -166,12 +169,21 @@ const Navbar = () => {
                             <Link
                                 to="/register"
                                 aria-current={pathname === '/register' ? 'page' : undefined}
-                                className="lp-btn-primary button-sm"
+                                className="lp-btn-secondary button-sm"
                             >
                                 <span>Create free account</span>
                             </Link>
                         </>
                     )}
+                    <a
+                        href={GITHUB_REPO_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="lp-btn-primary button-sm"
+                    >
+                        <PhStar size={16} />
+                        <span>Star on GitHub</span>
+                    </a>
                 </div>
 
                 <button
@@ -230,13 +242,25 @@ const Navbar = () => {
                     </div>
 
                     <div className="flex flex-col gap-3">
+                        <a
+                            href={GITHUB_REPO_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={closeMobileMenu}
+                            style={mobileItemStyle(3)}
+                            className={`${mobileItemClass} lp-btn-primary button-md w-full`}
+                        >
+                            <PhStar size={18} />
+                            <span>Star on GitHub</span>
+                            <PhArrowRight size={18} />
+                        </a>
                         {isAuthenticated ? (
                             <>
                                 <Link
                                     to="/dashboard"
                                     onClick={closeMobileMenu}
-                                    style={mobileItemStyle(3)}
-                                    className={`${mobileItemClass} lp-btn-primary button-md w-full`}
+                                    style={mobileItemStyle(4)}
+                                    className={`${mobileItemClass} lp-btn-secondary button-md w-full`}
                                 >
                                     <span>Open play lobby</span>
                                     <PhArrowRight size={18} />
@@ -246,7 +270,7 @@ const Navbar = () => {
                                         <Link
                                             to={profilePath(user)}
                                             onClick={closeMobileMenu}
-                                            style={mobileItemStyle(4)}
+                                            style={mobileItemStyle(5)}
                                             className={`${mobileItemClass} lp-btn-secondary button-md w-full`}
                                         >
                                             Profile ({user?.username})
@@ -254,7 +278,7 @@ const Navbar = () => {
                                         <button
                                             type="button"
                                             onClick={handleLogout}
-                                            style={mobileItemStyle(5)}
+                                            style={mobileItemStyle(6)}
                                             className={`${mobileItemClass} lp-btn-secondary button-md w-full text-destructive`}
                                         >
                                             <PhSignOut size={18} />
@@ -265,7 +289,7 @@ const Navbar = () => {
                                     <Link
                                         to="/login"
                                         onClick={closeMobileMenu}
-                                        style={mobileItemStyle(4)}
+                                        style={mobileItemStyle(5)}
                                         className={`${mobileItemClass} lp-btn-secondary button-md w-full`}
                                     >
                                         Sign in
@@ -277,8 +301,8 @@ const Navbar = () => {
                                 <Link
                                     to="/register"
                                     onClick={closeMobileMenu}
-                                    style={mobileItemStyle(3)}
-                                    className={`${mobileItemClass} lp-btn-primary button-md w-full`}
+                                    style={mobileItemStyle(4)}
+                                    className={`${mobileItemClass} lp-btn-secondary button-md w-full`}
                                 >
                                     <span>Create free account</span>
                                     <PhArrowRight size={18} />
@@ -286,7 +310,7 @@ const Navbar = () => {
                                 <Link
                                     to="/login"
                                     onClick={closeMobileMenu}
-                                    style={mobileItemStyle(4)}
+                                    style={mobileItemStyle(5)}
                                     className={`${mobileItemClass} lp-btn-secondary button-md w-full`}
                                 >
                                     Sign in

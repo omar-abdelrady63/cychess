@@ -101,11 +101,14 @@ describe('CyChess landing page design system compliance', () => {
         expect(heroSectionMatch).toBeTruthy();
         const heroLinks = heroSectionMatch[0].match(/<a\b[^>]*href="[^"]*"/g) || [];
         expect(heroLinks).toHaveLength(1);
-        expect(heroLinks[0]).toContain('href="/register"');
-        expect(heroSectionMatch[0]).toContain('Create free account');
+        expect(heroLinks[0]).toContain('href="https://github.com/omar-abdelrady63/cychess"');
+        expect(heroSectionMatch[0]).toContain('lp-btn-primary');
+        expect(heroSectionMatch[0]).toContain('Star on GitHub');
 
         const finalSectionMatch = html.match(/<section[^>]*id="start"[\s\S]*?<\/section>/);
         expect(finalSectionMatch).toBeTruthy();
+        expect(finalSectionMatch[0]).toContain('href="https://github.com/omar-abdelrady63/cychess"');
+        expect(finalSectionMatch[0]).toContain('Star on GitHub');
         expect(finalSectionMatch[0]).toContain('href="/register"');
         expect(finalSectionMatch[0]).toContain('Create free account');
 
@@ -174,6 +177,9 @@ describe('CyChess landing page design system compliance', () => {
         expect(navHtml).toContain('aria-current="page"');
         expect(navHtml).toContain('href="/play-ai"');
         expect(navHtml).toContain('href="/docs"');
+        expect(navHtml).toContain('href="https://github.com/omar-abdelrady63/cychess"');
+        expect(navHtml).toContain('Star on GitHub');
+        expect(navHtml).toContain('lp-btn-primary');
         expect(navHtml).not.toContain('href="/themes"');
         expect(navHtml).not.toContain('cychess-docs.vercel.app');
         expect(navHtml).not.toContain('href="#"');
